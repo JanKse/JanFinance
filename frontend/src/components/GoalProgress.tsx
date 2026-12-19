@@ -1,0 +1,43 @@
+import { CircleCheckIcon, TriangleAlertIcon } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Progress } from '@/components/ui/progress'
+import type { Goal } from '@/lib/api'
+import { fmtDate } from '@/lib/date'
+import { money, num } from '@/lib/format'
+
+function Status({ goal: g }: { goal: Goal }) {
+  const done = g.remaining === 0
+  const Icon = done || g.on_track ? CircleCheckIcon : g.on_track === false ? TriangleAlertIcon : null
+  const estimate = g.reached_on ? `Odhad splnenia ${fmtDate(g.reached_on)}` : 'Pri terajšom vklade sa nesplní'
+  return (
+    <div className={g.on_track === false ? 'text-destructive' : 'text-muted-foreground'}>
+      {Icon && <Icon className="mr-1 inline size-4 align-text-bottom" aria-hidden />}
+      {done ? 'Splnené' : g.deadline ? `${g.on_track ? 'Stíhaš' : 'Nestíhaš'} termín ${fmtDate(g.deadline)}. ${estimate}.` : `${estimate}.`}
+    </div>
+  )
+}
+
+export function GoalProgress({ goal: g, onEdit }: { goal: Goal; onEdit?: () => void }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="wrap-anywhere">{g.name}</CardTitle>
+        {onEdit && (
+          <CardAction>
+            <Button variant="outline" size="sm" onClick={onEdit} aria-label={`Upraviť cieľ ${g.name}`}>Upraviť</Button>
+          </CardAction>
+        )}
+      </CardHeader>
+      <CardContent className="grid gap-2">
+        <Progress className="h-2" value={g.percent} aria-valuenow={g.percent} aria-label={g.name} />
+        <div><b className="font-semibold">{money(g.saved, g.currency)}</b> z {money(g.target, g.currency)} ({num(g.percent, 1)} %)</div>
+        <Status goal={g} />
+      </CardContent>
+    </Card>
+  )
+}
+
+export const GoalGrid = ({ children }: { children: React.ReactNode }) => (
+  <div className="grid gap-3 sm:grid-cols-2">{children}</div>
+)

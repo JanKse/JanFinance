@@ -1,0 +1,191 @@
+// Types mirror the backend. Amounts are integers in cents, dates are 'YYYY-MM-DD'.
+import { useEffect, useState, useSyncExternalStore } from 'react'
+
+export type Currency = 'EUR' | 'CZK'
+export type AccountKind = 'bezny' | 'hotovost' | 'sporiaci'
+export type TransactionType = 'prijem' | 'vydavok' | 'prevod'
+export type CarCostKind = 'tankovanie' | 'servis' | 'stk' | 'pzp'
+
+export interface Account {
+  id: number
+  name: string
+  kind: AccountKind
+  currency: Currency
+  opening: number
+  opened_on: string
+  rate: number
+  tax_rate: number
+  monthly_deposit: number
+  balance: number
+}
+
+export interface Transaction {
+  id: number
+  date: string
+  type: TransactionType
+  amount: number
+  account_id: number
+  to_account_id: number | null
+  to_amount: number | null
+  category: string
+  note: string
+}
+
+export interface Subscription {
+  id: number
+  name: string
+  amount: number
+  next_due: string
+  due_day: number
+  account_id: number
+  category: string
+  active: boolean
+}
+
+export interface Car {
+  id: number
+  name: string
+}
+
+export interface CarCost {
+  transaction_id: number
+  date: string
+  amount: number
+  account_id: number
+  kind: CarCostKind
+  litres: number | null
+  odometer: number | null
+  note: string
+}
+
+export interface Goal {
+  id: number
+  name: string
+  target: number
+  deadline: string | null
+  account_id: number
+  currency: Currency
+  saved: number
+  remaining: number
+  percent: number
+  reached_on: string | null
+  on_track: boolean | null
+}
+
+export interface Rate {
+  date: string
+  czk_per_eur: number
+}
+
+export interface PendingInterest {
+  account_id: number
+  month: string
+  gross: number
+  tax: number
+  net: number
+}
+
+export interface Overview {
+  total_eur: number
+  rate: Rate | null
+  accounts: (Account & { balance_eur: number })[]
+  month_income_eur: number
+  month_expenses_eur: number
+  month_car_eur: number
+  subscriptions_eur: number
+  due_subscriptions: Subscription[]
+  pending_interest: PendingInterest[]
+  goals: Goal[]
+}
+
+export interface Plan {
+  main_account_id: number
+  monthly_income: number
+  monthly_expenses: number
+}
+
+export interface ProjectionPoint {
+  date: string
+  total_eur: number
+  balances: Record<string, number>
+}
+
+export const KIND_LABEL: Record<AccountKind, string> = {
+  bezny: 'Bežný účet',
+  hotovost: 'Hotovosť',
+  sporiaci: 'Sporiaci účet',
+}
+export const TYPE_LABEL: Record<TransactionType, string> = {
+  vydavok: 'Výdavok',
+  prijem: 'Príjem',
+  prevod: 'Prevod',
+}
+export const CAR_COST_LABEL: Record<CarCostKind, string> = {
+  tankovanie: 'Tankovanie',
+  servis: 'Servis',
+  stk: 'STK',
+  pzp: 'PZP',
+}
+export const CATEGORIES = [
+  'Bývanie', 'Potraviny', 'Doprava', 'Zdravie', 'Zábava', 'Oblečenie', 'Reštaurácie', 'Výplata', 'Dar', 'Ostatné',
+]
+
+function message(status: number, detail: unknown): string {
+  if (typeof detail === 'string') return detail
+  if (Array.isArray(detail)) {
+    // Our own Slovak errors carry a Pydantic prefix, the built-in ones are in English.
+    const own = detail.map((d) => String(d.msg)).filter((m) => m.startsWith('Value error, '))
+    return own.length ? own.map((m) => m.slice(13)).join(' ') : 'Skontroluj vyplnené údaje.'
+  }
+  return status >= 500 ? 'Server neodpovedá. Beží backend?' : 'Požiadavka zlyhala.'
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(`/api${path}`, {
+      method,
+      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  } catch {
+    throw new Error('Server neodpovedá. Beží backend?')
+  }
+  const data = response.status === 204 ? null : await response.json().catch(() => null)
+  if (!response.ok) throw new Error(message(response.status, data?.detail))
+  return data as T
+}
+
+// Every change reloads all data currently on screen.
+let version = 0
+const listeners = new Set<() => void>()
+const subscribe = (listener: () => void) => {
+  listeners.add(listener)
+  return () => void listeners.delete(listener)
+}
+
+export async function mutate(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown) {
+  await request(method, path, body)
+  version++
+  listeners.forEach((listener) => listener())
+}
+
+export interface Loaded<T> {
+  data?: T
+  error?: string
+}
+
+/** While reloading, the previous data for the same path stays on screen. */
+export function useData<T>(path: string): Loaded<T> {
+  const current = useSyncExternalStore(subscribe, () => version)
+  const [state, setState] = useState<Loaded<T> & { path: string }>({ path })
+  useEffect(() => {
+    let live = true
+    request<T>('GET', path).then(
+      (data) => live && setState({ path, data }),
+      (error: Error) => live && setState({ path, error: error.message }),
+    )
+    return () => void (live = false)
+  }, [path, current])
+  return state.path === path ? state : {}
+}
