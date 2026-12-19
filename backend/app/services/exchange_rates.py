@@ -1,6 +1,6 @@
-"""EUR/CZK rate of the European Central Bank via the Frankfurter API (no key).
+"""Euro rates of the European Central Bank via the Frankfurter API (no key).
 
-Only the currency pair is sent out, never amounts or any other data.
+Only the currency code is sent out, never amounts or any other data.
 """
 
 import asyncio
@@ -18,32 +18,34 @@ from app.models import Currency, ExchangeRate
 from app.repositories import RateRepository
 from app.schemas.rate import PublishedRate
 
-URL = "https://api.frankfurter.dev/v2/providers/ecb/rates?base=EUR&quotes=CZK"
+URL = "https://api.frankfurter.dev/v2/providers/ecb/rates?base=EUR&quotes="
 
 
-def fetch() -> tuple[Date, float]:
-    request = HttpRequest(URL, headers={"User-Agent": "Mozilla/5.0"})
+def fetch(currency: str) -> tuple[Date, float]:
+    request = HttpRequest(URL + currency, headers={"User-Agent": "Mozilla/5.0"})
     with urlopen(request, timeout=5) as response:
         published = TypeAdapter(list[PublishedRate]).validate_json(response.read())[0]
     return published.date, published.rate
 
 
-async def current_rate(session: AsyncSession) -> ExchangeRate:
+async def current_rate(session: AsyncSession, currency: str) -> ExchangeRate:
     """Today's rate, or the last stored one if the API is down."""
     rates = RateRepository(session)
-    latest = await rates.latest()
+    latest = await rates.latest(currency)
     today = Date.today()
     if latest is not None and latest.fetched_on == today:
         return latest
     try:
-        published, rate = await asyncio.to_thread(fetch)
+        published, rate = await asyncio.to_thread(fetch, currency)
     except (OSError, ValueError, LookupError) as error:
         if latest is None:
             raise UnavailableError(
-                "Kurz EUR/CZK sa nepodarilo stiahnuť a žiadny nie je uložený."
+                f"Kurz EUR/{currency} sa nepodarilo stiahnuť a žiadny nie je uložený."
             ) from error
         return latest
-    row = await rates.save(ExchangeRate(fetched_on=today, date=published, czk_per_eur=rate))
+    row = await rates.save(
+        ExchangeRate(currency=currency, fetched_on=today, date=published, per_eur=rate)
+    )
     await session.commit()
     return row
 
@@ -51,23 +53,25 @@ async def current_rate(session: AsyncSession) -> ExchangeRate:
 class Converter:
     """Converts amounts between the currencies it was loaded for."""
 
-    def __init__(self, rate: ExchangeRate | None):
-        self.rate = rate
+    def __init__(self, rates: dict[str, ExchangeRate]):
+        self.rates = rates
 
     @classmethod
-    async def load(cls, session: AsyncSession, currencies: Iterable[Currency]) -> "Converter":
-        """Loads the rate only when needed, i.e. when something is not in euros."""
-        needed = any(currency != Currency.EUR for currency in currencies)
-        return cls(await current_rate(session) if needed else None)
+    async def load(cls, session: AsyncSession, currencies: Iterable[str]) -> "Converter":
+        """Loads only the rates that are needed, none when everything is in euros."""
+        needed = sorted(set(currencies) - {Currency.EUR})
+        return cls({currency: await current_rate(session, currency) for currency in needed})
 
-    def convert(self, amount: int, source: Currency, target: Currency) -> int:
+    def convert(self, amount: int, source: str, target: str) -> int:
         if source == target:
             return amount
-        if self.rate is None:
-            raise ValueError("The rate was not loaded.")
-        rate = Decimal(str(self.rate.czk_per_eur))
-        value = amount / rate if target == Currency.EUR else amount * rate
+        value = amount * self.per_eur(target) / self.per_eur(source)
         return int(value.quantize(Decimal(1), ROUND_HALF_UP))
 
-    def to_eur(self, amount: int, source: Currency) -> int:
+    def per_eur(self, currency: str) -> Decimal:
+        if currency == Currency.EUR:
+            return Decimal(1)
+        return Decimal(str(self.rates[currency].per_eur))
+
+    def to_eur(self, amount: int, source: str) -> int:
         return self.convert(amount, source, Currency.EUR)

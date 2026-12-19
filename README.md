@@ -1,6 +1,6 @@
 # JanFinance
 
-Sledovanie osobných financií: účty v EUR a CZK, sporiace účty s úrokom, predplatné, náklady na auto, ciele, projekcia a prehľad v eurách.
+Sledovanie osobných financií: účty v EUR a CZK, sporiace účty s úrokom, predplatné, náklady na auto, ciele, investície z IBKR, projekcia a prehľad v eurách.
 
 ## Spustenie
 
@@ -24,13 +24,27 @@ Aplikácia je potom na <http://localhost:5173>, popis API na <http://localhost:8
 
 Všetko je v súbore `backend/janfinance.db`, ktorý sa do gitu neukladá. Zálohuj ho skopírovaním pri vypnutom backende. Iné miesto nastaví premenná `JANFINANCE_DB`.
 
-Aplikácia nemá prihlasovanie, preto má bežať len na tomto počítači. Von sa pýta jedine na kurz EUR/CZK (Frankfurter API, kurz ECB).
+Aplikácia nemá prihlasovanie, preto má bežať len na tomto počítači. Von sa pýta jedine na kurzy mien (Frankfurter API, kurzy ECB) a na výpis z IBKR, ak ho nastavíš.
+
+## Investície z IBKR
+
+Aplikácia si raz denne stiahne pozície a hodnotu portfólia cez IBKR Flex Web Service. Token vie výpisy iba čítať, nedá sa ním obchodovať ani presúvať peniaze.
+
+1. V IBKR Client Portal otvor Performance & Reports, potom Flex Queries.
+2. Vytvor Activity Flex Query pre jeden účet so sekciami:
+   - Net Asset Value (NAV) in Base: Currency, Report Date, Cash, Total
+   - Open Positions (úroveň Summary): Symbol, Description, Asset Class, Conid, ISIN, Currency, FX Rate to Base, Quantity, Mark Price, Position Value, Cost Basis Money, FIFO Unrealized P/L
+3. Nastav formát XML, obdobie Last 365 Calendar Days (z neho vznikne história) a dátum yyyyMMdd. Ulož a zapíš si Query ID.
+4. Vo Flex Web Service Configuration službu zapni a vygeneruj token. Predvolene platí len 6 hodín, vyber najdlhšiu platnosť.
+5. Skopíruj `backend/.env.example` do `backend/.env` a doplň token a Query ID. Súbor `.env` sa do gitu neukladá a token nikomu neposielaj.
+
+Názvy v IBKR sa môžu mierne líšiť. Ak vo výpise niečo chýba, aplikácia napíše, ktoré pole alebo sekcia to je.
 
 ## Štruktúra backendu
 
 - `app/routers`: endpointy API
 - `app/schemas`: vstupy a výstupy API v Pydanticu
-- `app/services`: výpočty a pravidlá (úroky, ciele, projekcia, kurz)
+- `app/services`: výpočty a pravidlá (úroky, ciele, projekcia, kurzy, IBKR)
 - `app/repositories`: dopyty do databázy
 - `app/models`: tabuľky v SQLAlchemy
 - `alembic`: migrácie databázy

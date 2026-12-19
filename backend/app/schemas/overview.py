@@ -16,8 +16,9 @@ class PendingInterest(InterestOut):
 
 
 class Overview(BaseModel):
-    total_eur: int
-    rate: RateOut | None = Field(description="Rate used, null if nothing is in CZK")
+    total_eur: int = Field(description="All accounts and investments")
+    investments_eur: int | None = Field(description="Null until IBKR data is downloaded")
+    rate: RateOut | None = Field(description="Rate used, null if no account is in CZK")
     accounts: list[AccountOverview]
     month_income_eur: int
     month_expenses_eur: int

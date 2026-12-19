@@ -1,0 +1,172 @@
+from datetime import datetime, timedelta
+from io import BytesIO
+from urllib.error import URLError
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+
+from app.models import PortfolioSync
+from app.services import flex
+from app.services.investments import is_due
+
+STARTED = (
+    b"<FlexStatementResponse><Status>Success</Status><ReferenceCode>77</ReferenceCode>"
+    b"<Url>https://example.com/ignored</Url></FlexStatementResponse>"
+)
+VALUES = """
+<EquitySummaryByReportDateInBase currency="USD" reportDate="20261217" cash="100" total="1000" />
+<EquitySummaryByReportDateInBase currency="USD" reportDate="2026-12-18" cash="125.505"
+  total="1,250.00" dividendAccruals="1" />
+"""
+POSITIONS = """
+<OpenPosition symbol="VWCE" description="FTSE ALL-WORLD" assetCategory="STK" conid="1" isin="IE1"
+  currency="EUR" fxRateToBase="1.25" position="1.5" markPrice="100" positionValue="150"
+  costBasisMoney="120" fifoPnlUnrealized="30" levelOfDetail="LOT" />
+<OpenPosition symbol="VWCE" description="FTSE ALL-WORLD" assetCategory="STK" conid="1" isin="IE1"
+  currency="EUR" fxRateToBase="1.25" position="0.5" markPrice="100" positionValue="50"
+  costBasisMoney="60" fifoPnlUnrealized="-10" levelOfDetail="LOT" />
+<OpenPosition symbol="AAPL" assetCategory="STK" conid="2" isin="" currency="USD" fxRateToBase="1"
+  position="2" markPrice="250.125" positionValue="500.25" levelOfDetail="SUMMARY" />
+"""
+
+
+def failed(code: int) -> bytes:
+    return (
+        f"<FlexStatementResponse><Status>Fail</Status><ErrorCode>{code}</ErrorCode>"
+        "<ErrorMessage>x</ErrorMessage></FlexStatementResponse>"
+    ).encode()
+
+
+def statement(values=VALUES, positions=POSITIONS) -> bytes:
+    return (
+        '<FlexQueryResponse queryName="x" type="AF"><FlexStatements count="1">'
+        f'<FlexStatement accountId="U0"><EquitySummaryInBase>{values}</EquitySummaryInBase>'
+        f"<OpenPositions>{positions}</OpenPositions></FlexStatement></FlexStatements>"
+        "</FlexQueryResponse>"
+    ).encode()
+
+
+@pytest.fixture
+def ibkr(monkeypatch):
+    """Replaces the IBKR server with prepared responses and records the requests."""
+    responses: list[bytes | Exception] = []
+    requests: list[tuple[str, dict]] = []
+
+    def urlopen(request, timeout):
+        parts = urlsplit(request.full_url)
+        requests.append((parts.path.rsplit("/", 1)[1], parse_qs(parts.query)))
+        response = responses.pop(0)
+        if isinstance(response, Exception):
+            raise response
+        return BytesIO(response)
+
+    monkeypatch.setenv("IBKR_FLEX_TOKEN", "secret-token")
+    monkeypatch.setenv("IBKR_FLEX_QUERY_ID", "42")
+    monkeypatch.setattr(flex, "urlopen", urlopen)
+    monkeypatch.setattr(flex, "DELAYS", (0, 0))
+
+    def prepare(*items):
+        responses[:] = items
+        requests.clear()
+        return requests
+
+    return prepare
+
+
+LOTS = POSITIONS.replace("SUMMARY", "LOT")
+
+
+def test_not_configured(api):
+    assert api.get("/api/investments").json() == {
+        "configured": False,
+        "updated_at": None,
+        "error": None,
+        "portfolio": None,
+    }
+    assert api.post("/api/investments/refresh").status_code == 409
+    assert api.get("/api/overview").json()["investments_eur"] is None
+
+
+def test_download_and_overview(api, add_account, ibkr):
+    add_account(opening=100_00)
+    requests = ibkr(STARTED, failed(1019), statement(positions=LOTS))
+    data = api.post("/api/investments/refresh").json()
+    assert requests == [
+        ("SendRequest", {"t": ["secret-token"], "q": ["42"], "v": ["3"]}),
+        ("GetStatement", {"t": ["secret-token"], "q": ["77"], "v": ["3"]}),
+        ("GetStatement", {"t": ["secret-token"], "q": ["77"], "v": ["3"]}),
+    ]
+    assert (data["configured"], data["error"]) == (True, None)
+    assert data["updated_at"].endswith("Z")
+    portfolio = data["portfolio"]
+    positions = portfolio.pop("positions")
+    assert portfolio == {
+        "date": "2026-12-18",
+        "currency": "USD",
+        "total": 1250_00,
+        "cash": 125_51,
+        "total_eur": 1000_00,
+        "cash_eur": 100_41,
+        "rate": {"date": "2026-12-18", "currency": "USD", "per_eur": 1.25},
+        "history": [
+            {"date": "2026-12-17", "total": 1000_00},
+            {"date": "2026-12-18", "total": 1250_00},
+        ],
+    }
+    apple, etf = positions
+    assert (apple["symbol"], apple["value"], apple["value_eur"]) == ("AAPL", 500_25, 400_20)
+    assert (apple["isin"], apple["cost"], apple["unrealized_pnl_eur"]) == (None, None, None)
+    # Two lots are one position.
+    assert (etf["quantity"], etf["price"], etf["value"], etf["cost"]) == (2, 100, 200_00, 180_00)
+    assert (etf["value_eur"], etf["unrealized_pnl"], etf["unrealized_pnl_eur"]) == (
+        200_00,
+        20_00,
+        20_00,
+    )
+    overview = api.get("/api/overview").json()
+    assert (overview["investments_eur"], overview["total_eur"]) == (1000_00, 1100_00)
+    assert overview["rate"] is None
+
+
+def test_summary_rows_replace_lots_and_old_positions(api, ibkr):
+    ibkr(STARTED, statement(positions=LOTS))
+    api.post("/api/investments/refresh")
+    ibkr(STARTED, statement())
+    portfolio = api.post("/api/investments/refresh").json()["portfolio"]
+    assert [row["symbol"] for row in portfolio["positions"]] == ["AAPL"]
+    assert len(portfolio["history"]) == 2
+
+
+def test_failure_keeps_data_and_never_shows_the_token(api, ibkr):
+    ibkr(STARTED, statement())
+    api.post("/api/investments/refresh")
+    cases = [
+        ([failed(1012)], "vypršala"),
+        ([failed(1015)], "nie je platný"),
+        ([URLError("secret-token")], "nepodarilo"),
+        ([b"<html>"], "nepodarilo"),
+        ([STARTED, failed(1019), failed(1019)], "príliš dlho"),
+        ([STARTED, statement(values="")], "Net Asset Value"),
+        ([STARTED, statement(values=VALUES.replace('currency="USD"', ""))], "currency"),
+        ([STARTED, statement(values=VALUES.replace("20261217", "17/12/2026"))], "reportDate"),
+        ([STARTED, b"<FlexQueryResponse />"], "jeden účet"),
+    ]
+    for responses, message in cases:
+        ibkr(*responses)
+        response = api.post("/api/investments/refresh")
+        assert response.status_code == 503
+        assert message in response.json()["detail"]
+        assert "secret-token" not in response.text
+        data = api.get("/api/investments").json()
+        assert data["error"] == response.json()["detail"]
+        assert data["portfolio"]["total"] == 1250_00
+
+
+def test_download_is_due_once_a_day():
+    at = datetime(2026, 12, 19, 12)
+    assert is_due(None, at)
+    assert not is_due(PortfolioSync(succeeded_at=at - timedelta(hours=5)), at)
+    assert is_due(PortfolioSync(succeeded_at=at - timedelta(hours=7)), at)
+    failed_at = PortfolioSync(attempted_at=at)
+    assert not is_due(failed_at, at + timedelta(hours=3))
+    assert is_due(failed_at, at + timedelta(hours=4))

@@ -5,6 +5,7 @@ from app.repositories.car_repository import CarCostRepository, CarRepository
 from app.repositories.goal_repository import GoalRepository
 from app.repositories.interest_repository import InterestRepository
 from app.repositories.plan_repository import PlanRepository
+from app.repositories.portfolio_repository import PortfolioRepository
 from app.repositories.rate_repository import RateRepository
 from app.repositories.subscription_repository import (
     SubscriptionPaymentRepository,
@@ -19,6 +20,7 @@ __all__ = [
     "GoalRepository",
     "InterestRepository",
     "PlanRepository",
+    "PortfolioRepository",
     "RateRepository",
     "SubscriptionPaymentRepository",
     "SubscriptionRepository",

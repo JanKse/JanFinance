@@ -46,8 +46,8 @@ def test_currency_is_fixed_and_limited(api, add_account):
 
 
 def test_conversion_rounds_to_cents():
-    rate = ExchangeRate(czk_per_eur=25.0)
-    converter = rates.Converter(rate)
+    rate = ExchangeRate(currency="CZK", per_eur=25.0)
+    converter = rates.Converter({Currency.CZK: rate})
     assert converter.to_eur(100_00, Currency.CZK) == 4_00
     assert converter.to_eur(13, Currency.CZK) == 1
     assert converter.convert(1_00, Currency.EUR, Currency.CZK) == 25_00
@@ -56,7 +56,7 @@ def test_conversion_rounds_to_cents():
 def test_rate_is_cached_and_survives_outage(api, monkeypatch):
     calls = []
 
-    def fail():
+    def fail(_currency):
         calls.append(1)
         raise OSError
 
@@ -66,13 +66,15 @@ def test_rate_is_cached_and_survives_outage(api, monkeypatch):
     async def store_yesterdays_rate():
         async with AsyncSession(api.app.state.engine) as session:
             yesterday = date.today() - timedelta(days=1)
-            session.add(ExchangeRate(fetched_on=yesterday, date=yesterday, czk_per_eur=24.0))
+            session.add(
+                ExchangeRate(currency="CZK", fetched_on=yesterday, date=yesterday, per_eur=24.0)
+            )
             await session.commit()
 
     api.portal.call(store_yesterdays_rate)
     assert api.get("/api/rates/eur-czk").json()["czk_per_eur"] == 24.0
 
-    monkeypatch.setattr(rates, "fetch", lambda: (date.today(), 26.0))
+    monkeypatch.setattr(rates, "fetch", lambda _currency: (date.today(), 26.0))
     assert api.get("/api/rates/eur-czk").json()["czk_per_eur"] == 26.0
     monkeypatch.setattr(rates, "fetch", fail)
     calls.clear()
@@ -84,7 +86,7 @@ def test_malformed_rate_is_rejected(monkeypatch):
     for body in (b"[]", b"{}", b"oops", b'[{"date": "2026-12-18", "rate": 0}]'):
         monkeypatch.setattr(rates, "urlopen", lambda *_, body=body, **__: BytesIO(body))
         with pytest.raises((ValueError, LookupError)):
-            REAL_FETCH()
+            REAL_FETCH("CZK")
     body = b'[{"date": "2026-12-18", "base": "EUR", "quote": "CZK", "rate": 24.5}]'
     monkeypatch.setattr(rates, "urlopen", lambda *_, **__: BytesIO(body))
-    assert REAL_FETCH() == (date(2026, 12, 18), 24.5)
+    assert REAL_FETCH("CZK") == (date(2026, 12, 18), 24.5)

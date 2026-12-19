@@ -1,0 +1,106 @@
+"""IBKR Flex Web Service: downloads a statement prepared by a saved Flex Query.
+
+The token can only read reports, it cannot trade or move money. It is part of the request URL,
+so URLs must never be logged or included in an error.
+"""
+
+import asyncio
+from collections.abc import Iterable
+from urllib.parse import urlencode
+from urllib.request import Request as HttpRequest
+from urllib.request import urlopen
+from xml.etree import ElementTree
+from xml.etree.ElementTree import Element
+
+from pydantic import BaseModel, ValidationError
+
+from app.errors import UnavailableError
+from app.schemas.flex import FlexPosition, FlexStatement, FlexValue
+
+URL = "https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService/"
+
+# Generating a statement takes a while. IBKR allows 10 requests a minute.
+DELAYS = (3, 5, 10, 15, 20, 20)
+TRY_AGAIN = {"1001", "1004", "1005", "1006", "1007", "1008", "1009", "1018", "1019", "1021"}
+
+MESSAGES = {
+    "1010": "Tento typ Flex Query už IBKR nepodporuje, vytvor Activity Flex Query.",
+    "1011": "Flex Web Service je v IBKR vypnutá.",
+    "1012": "Platnosť tokenu IBKR vypršala, vygeneruj nový.",
+    "1013": "Token IBKR je obmedzený na inú IP adresu.",
+    "1014": "Query ID pre IBKR nie je platné.",
+    "1015": "Token IBKR nie je platný.",
+}
+
+
+class FlexError(UnavailableError):
+    def __init__(self, code: str):
+        self.code = code
+        default = "IBKR výpis teraz nevie pripraviť, skús to neskôr."
+        if code not in TRY_AGAIN:
+            default = "IBKR výpis odmietlo."
+        super().__init__(f"{MESSAGES.get(code, default)} (kód {code})")
+
+
+def fetch(method: str, token: str, query: str) -> bytes:
+    url = f"{URL}{method}?{urlencode({'t': token, 'q': query, 'v': 3})}"
+    with urlopen(HttpRequest(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=30) as response:
+        return response.read()
+
+
+async def call(method: str, token: str, query: str) -> Element:
+    try:
+        root = ElementTree.fromstring(await asyncio.to_thread(fetch, method, token, query))
+    except (OSError, ElementTree.ParseError) as error:
+        raise UnavailableError("IBKR sa nepodarilo načítať, skús to neskôr.") from error
+    if code := root.findtext("ErrorCode"):
+        raise FlexError(code.strip())
+    return root
+
+
+async def download(token: str, query_id: str) -> FlexStatement:
+    reference = (await call("SendRequest", token, query_id)).findtext("ReferenceCode")
+    if not reference:
+        raise UnavailableError("IBKR poslalo neočakávanú odpoveď.")
+    for delay in DELAYS:
+        await asyncio.sleep(delay)
+        try:
+            return parse(await call("GetStatement", token, reference.strip()))
+        except FlexError as error:
+            if error.code not in TRY_AGAIN:
+                raise
+    raise UnavailableError("IBKR pripravuje výpis príliš dlho, skús to neskôr.")
+
+
+def read[T: BaseModel](model: type[T], section: str, rows: Iterable[Element]) -> list[T]:
+    try:
+        return [
+            model.model_validate({key: value for key, value in row.items() if value.strip()})
+            for row in rows
+        ]
+    except ValidationError as error:
+        fields = ", ".join(sorted({str(item["loc"][0]) for item in error.errors()}))
+        raise UnavailableError(
+            f"Vo výpise z IBKR chýbajú alebo majú zlý formát polia: {fields} (sekcia {section})."
+        ) from None
+
+
+def parse(root: Element) -> FlexStatement:
+    statements = root.findall("FlexStatements/FlexStatement")
+    if len(statements) != 1:
+        raise UnavailableError("Flex Query musí obsahovať práve jeden účet IBKR.")
+    values = read(
+        FlexValue,
+        "Net Asset Value (NAV) in Base",
+        statements[0].iterfind("EquitySummaryInBase/EquitySummaryByReportDateInBase"),
+    )
+    if not values:
+        raise UnavailableError("Vo Flex Query chýba sekcia Net Asset Value (NAV) in Base.")
+    if statements[0].find("OpenPositions") is None:
+        raise UnavailableError("Vo Flex Query chýba sekcia Open Positions.")
+    positions = read(
+        FlexPosition, "Open Positions", statements[0].iterfind("OpenPositions/OpenPosition")
+    )
+    # With both levels selected, every lot is also included in its summary row.
+    summaries = [row for row in positions if row.levelOfDetail.upper() == "SUMMARY"]
+    return FlexStatement(values=values, positions=summaries or positions)

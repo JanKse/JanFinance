@@ -6,10 +6,11 @@ from app.database import Base
 
 
 class ExchangeRate(Base):
-    """One row per fetch day, so that the API is called at most once a day."""
+    """One row per currency and fetch day, so that the API is called at most once a day."""
 
     __tablename__ = "exchange_rates"
 
+    currency: Mapped[str] = mapped_column(primary_key=True)
     fetched_on: Mapped[Date] = mapped_column(primary_key=True)
     date: Mapped[Date]
-    czk_per_eur: Mapped[float]
+    per_eur: Mapped[float]

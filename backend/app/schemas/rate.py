@@ -1,10 +1,9 @@
 from datetime import date as Date
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
 
 
 class RateOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
     date: Date
     czk_per_eur: float
 

@@ -8,3 +8,6 @@ __pycache__/
 *.db
 *.db-*
 financie-zaloha-*.json
+
+# tokens
+.env

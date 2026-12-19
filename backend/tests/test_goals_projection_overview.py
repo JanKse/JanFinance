@@ -91,7 +91,7 @@ def test_overview_is_in_euros(api, add_account):
 
 
 def test_euro_only_overview_works_without_rate(api, add_account, monkeypatch):
-    def fail():
+    def fail(_currency):
         raise OSError
 
     monkeypatch.setattr(rates, "fetch", fail)

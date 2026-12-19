@@ -1,4 +1,5 @@
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -11,12 +12,14 @@ from app.routers import (
     cars,
     goals,
     interest,
+    investments,
     overview,
     projection,
     rates,
     subscriptions,
     transactions,
 )
+from app.services.investments import sync_daily
 
 
 def create_app(engine: AsyncEngine | None = None) -> FastAPI:
@@ -25,7 +28,11 @@ def create_app(engine: AsyncEngine | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         await upgrade_database(engine)
+        download = asyncio.create_task(sync_daily(engine))
         yield
+        download.cancel()
+        with suppress(asyncio.CancelledError):
+            await download
         await engine.dispose()
 
     app = FastAPI(title="JanFinance", lifespan=lifespan)
@@ -38,6 +45,7 @@ def create_app(engine: AsyncEngine | None = None) -> FastAPI:
     app.include_router(interest.router)
     app.include_router(goals.router)
     app.include_router(projection.router)
+    app.include_router(investments.router)
     app.include_router(overview.router)
 
     @app.exception_handler(AppError)

@@ -1,11 +1,11 @@
-"""Overall summary in euros. CZK amounts are converted at today's rate."""
+"""Overall summary in euros. Other currencies are converted at today's rates."""
 
 from datetime import date as Date
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dates import month_end
-from app.models import TransactionType
+from app.models import Currency, TransactionType
 from app.repositories import AccountRepository, SubscriptionRepository, TransactionRepository
 from app.schemas.overview import AccountOverview, Overview, PendingInterest
 from app.schemas.rate import RateOut
@@ -13,6 +13,7 @@ from app.services.accounts import account_out
 from app.services.exchange_rates import Converter
 from app.services.goals import all_goals
 from app.services.interest import pending_interest
+from app.services.investments import portfolio_eur
 from app.services.subscriptions import subscription_out
 
 
@@ -36,9 +37,12 @@ async def build_overview(session: AsyncSession, today: Date) -> Overview:
         )
         return sum(converter.to_eur(amount, currencies[id]) for id, amount in sums.items())
 
+    investments = await portfolio_eur(session)
+    czk = converter.rates.get(Currency.CZK)
     subscriptions = await SubscriptionRepository(session).all(active_only=True)
     return Overview(
-        total_eur=sum(account.balance_eur for account in accounts),
+        total_eur=sum(account.balance_eur for account in accounts) + (investments or 0),
+        investments_eur=investments,
         accounts=accounts,
         month_income_eur=await month_total(TransactionType.prijem),
         month_expenses_eur=await month_total(TransactionType.vydavok),
@@ -53,5 +57,5 @@ async def build_overview(session: AsyncSession, today: Date) -> Overview:
             for interest in await pending_interest(session, row, today)
         ],
         goals=await all_goals(session),
-        rate=RateOut.model_validate(converter.rate) if converter.rate else None,
+        rate=RateOut(date=czk.date, czk_per_eur=czk.per_eur) if czk else None,
     )
