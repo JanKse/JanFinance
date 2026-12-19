@@ -89,17 +89,25 @@ async def sync(session: AsyncSession) -> None:
         raise ConflictError("Investície sa práve sťahujú.")
     async with running:
         state = await PortfolioRepository(session).start_sync(now())
+        logger.info("Downloading investments from IBKR")
         # Nothing may stay locked in the database while waiting for IBKR.
         await session.commit()
         try:
             statement = await flex.download(settings.token.get_secret_value(), settings.query_id)
         except AppError as error:
+            logger.warning("Investments not downloaded: %s", error.detail)
             state.error = error.detail
             await session.commit()
             raise
         await save_statement(session, statement)
         state.succeeded_at, state.error = now(), None
         await session.commit()
+        logger.info(
+            "Investments downloaded: %d position rows, %d days up to %s",
+            len(statement.positions),
+            len(statement.values),
+            max(value.reportDate for value in statement.values),
+        )
 
 
 def is_due(state: PortfolioSync | None, at: datetime) -> bool:
@@ -116,6 +124,8 @@ def is_due(state: PortfolioSync | None, at: datetime) -> bool:
 
 async def sync_daily(engine: AsyncEngine) -> None:
     """Runs in the background as long as the app does."""
+    configured = FlexSettings().token is not None and FlexSettings().query_id is not None
+    logger.info("IBKR access is %s", "configured" if configured else "not configured")
     while True:
         try:
             settings = FlexSettings()

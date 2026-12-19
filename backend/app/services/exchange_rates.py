@@ -4,6 +4,7 @@ Only the currency code is sent out, never amounts or any other data.
 """
 
 import asyncio
+import logging
 from collections.abc import Iterable
 from datetime import date as Date
 from decimal import ROUND_HALF_UP, Decimal
@@ -19,6 +20,8 @@ from app.repositories import RateRepository
 from app.schemas.rate import PublishedRate
 
 URL = "https://api.frankfurter.dev/v2/providers/ecb/rates?base=EUR&quotes="
+
+logger = logging.getLogger(__name__)
 
 
 def fetch(currency: str) -> tuple[Date, float]:
@@ -42,11 +45,18 @@ async def current_rate(session: AsyncSession, currency: str) -> ExchangeRate:
             raise UnavailableError(
                 f"Kurz EUR/{currency} sa nepodarilo stiahnuť a žiadny nie je uložený."
             ) from error
+        logger.warning(
+            "EUR/%s rate not downloaded (%s), using the one from %s",
+            currency,
+            type(error).__name__,
+            latest.date,
+        )
         return latest
     row = await rates.save(
         ExchangeRate(currency=currency, fetched_on=today, date=published, per_eur=rate)
     )
     await session.commit()
+    logger.info("EUR/%s rate downloaded, published on %s", currency, published)
     return row
 
 

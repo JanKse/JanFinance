@@ -72,6 +72,18 @@ Aplikácia si raz denne stiahne pozície a hodnotu portfólia cez IBKR Flex Web 
 
 Názvy v IBKR sa môžu mierne líšiť. Ak vo výpise niečo chýba, aplikácia napíše, ktoré pole alebo sekcia to je.
 
+## Logy
+
+Backend píše logy do terminálu, v ktorom beží. V Dockeri ich ukáže:
+
+```bash
+docker compose logs -f --tail 100
+```
+
+Je v nich čas, každá požiadavka, odmietnuté a zlyhané požiadavky, migrácie a sťahovanie kurzov a investícií. Token IBKR ani sumy sa nelogujú. Docker drží najviac 30 MB logov.
+
+Podrobnosť nastaví premenná `JANFINANCE_LOG_LEVEL`, predvolene `INFO`. S hodnotou `WARNING` ostanú z aplikácie iba problémy.
+
 ## Štruktúra backendu
 
 - `app/routers`: endpointy API

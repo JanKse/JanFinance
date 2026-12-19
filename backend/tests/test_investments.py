@@ -179,3 +179,16 @@ def test_download_is_due_once_a_day():
     failed_at = PortfolioSync(attempted_at=at)
     assert not is_due(failed_at, at + timedelta(hours=3))
     assert is_due(failed_at, at + timedelta(hours=4))
+
+
+def test_log_has_no_token_or_amounts(api, ibkr, caplog):
+    caplog.set_level("DEBUG", logger="app")
+    ibkr(STARTED, failed(1019), statement())
+    api.post("/api/investments/refresh")
+    ibkr(URLError("secret-token"))
+    api.post("/api/investments/refresh")
+    assert "not ready yet (code 1019)" in caplog.text
+    assert "Investments downloaded: 1 position rows, 2 days up to 2026-12-18" in caplog.text
+    assert "IBKR SendRequest failed: URLError" in caplog.text
+    assert "secret-token" not in caplog.text
+    assert "1250" not in caplog.text

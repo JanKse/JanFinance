@@ -10,12 +10,19 @@ services:
     environment:
       # Due dates and months follow the local date.
       TZ: Europe/Bratislava
+      JANFINANCE_LOG_LEVEL: ${JANFINANCE_LOG_LEVEL:-INFO}
     env_file:
       # IBKR token, the file is optional and never committed.
       - path: backend/.env
         required: false
     volumes:
       - data:/data
+    logging:
+      # Old logs are deleted, at most 30 MB stay.
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
     security_opt:
       - no-new-privileges:true
 

@@ -5,7 +5,9 @@ so URLs must never be logged or included in an error.
 """
 
 import asyncio
+import logging
 from collections.abc import Iterable
+from http.client import HTTPException
 from urllib.parse import urlencode
 from urllib.request import Request as HttpRequest
 from urllib.request import urlopen
@@ -33,6 +35,9 @@ MESSAGES = {
 }
 
 
+logger = logging.getLogger(__name__)
+
+
 class FlexError(UnavailableError):
     def __init__(self, code: str):
         self.code = code
@@ -51,7 +56,8 @@ def fetch(method: str, token: str, query: str) -> bytes:
 async def call(method: str, token: str, query: str) -> Element:
     try:
         root = ElementTree.fromstring(await asyncio.to_thread(fetch, method, token, query))
-    except (OSError, ElementTree.ParseError) as error:
+    except (OSError, HTTPException, ElementTree.ParseError) as error:
+        logger.warning("IBKR %s failed: %s", method, type(error).__name__)
         raise UnavailableError("IBKR sa nepodarilo načítať, skús to neskôr.") from error
     if code := root.findtext("ErrorCode"):
         raise FlexError(code.strip())
@@ -69,6 +75,7 @@ async def download(token: str, query_id: str) -> FlexStatement:
         except FlexError as error:
             if error.code not in TRY_AGAIN:
                 raise
+            logger.info("IBKR statement is not ready yet (code %s)", error.code)
     raise UnavailableError("IBKR pripravuje výpis príliš dlho, skús to neskôr.")
 
 
