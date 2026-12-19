@@ -1,10 +1,9 @@
 import { useState } from 'react'
-import { Amount, Empty, Header, Load, Section, Stats, ViewLink } from '@/components/app'
+import { Empty, Header, Load, Section, Stats, ViewLink } from '@/components/app'
 import { BalanceChart } from '@/components/BalanceChart'
 import { BarChart } from '@/components/BarChart'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { KIND_LABEL, useData, type Account, type HistoryPoint, type InterestMonth, type Transaction } from '@/lib/api'
 import { fmtDate, fmtMonth } from '@/lib/date'
 import { money, num } from '@/lib/format'
@@ -40,27 +39,16 @@ function InterestProjection({ account }: { account: Account }) {
                   />
                 </CardContent>
               </Card>
-              <Card className="py-0">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="pl-4">Mesiac</TableHead>
-                      {['Vklad', 'Hrubý úrok', 'Daň', 'Čistý úrok', 'Zostatok'].map((h) => (
-                        <TableHead key={h} className="text-right last:pr-4">{h}</TableHead>
-                      ))}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {months.map((m) => (
-                      <TableRow key={m.month}>
-                        <TableHead scope="row" className="pl-4">{fmtMonth(m.month)}</TableHead>
-                        {[m.deposit, m.gross, m.tax, m.net, m.balance].map((cents, i) => (
-                          <TableCell key={i} className="text-right last:pr-4"><Amount cents={cents} currency={account.currency} /></TableCell>
-                        ))}
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+              <Card>
+                <CardHeader><CardTitle>Očakávaný zostatok</CardTitle></CardHeader>
+                <CardContent>
+                  <BarChart
+                    label="Očakávaný zostatok"
+                    months={months.map((m) => m.month)}
+                    series={[{ name: 'Zostatok', values: months.map((m) => m.balance) }]}
+                    currency={account.currency}
+                  />
+                </CardContent>
               </Card>
               <p className="text-muted-foreground">
                 Odhad počíta s úrokom {num(account.rate, 2)} % ročne, daňou {num(account.tax_rate, 2)} % a vkladom{' '}

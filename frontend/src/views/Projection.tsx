@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { LineChart } from '@/components/LineChart'
-import { AccountOptions, Amount, Choice, Empty, FormDialog, FormField, Header, Load, Pair, Section, Stats, ViewLink } from '@/components/app'
+import { AccountChart } from '@/components/BalanceChart'
+import { BarChart } from '@/components/BarChart'
+import { AccountOptions, Choice, Empty, FormDialog, FormField, Header, Load, Pair, Stats, ViewLink } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { mutate, useData, type Account, type IncomeMethod, type Investments, type Plan, type ProjectionPoint } from '@/lib/api'
 import { fmtDate, fmtMonth } from '@/lib/date'
 import { money, moneyInput } from '@/lib/format'
@@ -87,13 +87,15 @@ function PlanForm({ plan, accounts, onClose }: { plan: Plan | null; accounts: Ac
 function Chart({ months, accounts }: { months: number; accounts: Account[] }) {
   const projection = useData<ProjectionPoint[]>(`/projection?months=${months}`)
   const invested = useData<Investments>('/investments').data?.portfolio
+  // Longer periods show one column per year.
   const step = months > 12 ? 12 : 1
   return (
     <Load from={projection}>
       {(points) => {
         const last = points[points.length - 1]
-        const pessimistic = points.flatMap((p) => (p.pessimistic_total_eur === null ? [] : [p.pessimistic_total_eur]))
-        const hasPessimistic = pessimistic.length === points.length
+        const shown = points.filter((_, i) => i % step === 0)
+        const pessimistic = shown.flatMap((p) => (p.pessimistic_total_eur === null ? [] : [p.pessimistic_total_eur]))
+        const hasPessimistic = pessimistic.length === shown.length
         return (
           <>
             <Card>
@@ -105,41 +107,17 @@ function Chart({ months, accounts }: { months: number; accounts: Account[] }) {
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <LineChart
+                <BarChart
                   label="Projekcia celkového zostatku"
-                  points={points.map((p) => ({ date: p.date, value: p.total_eur }))}
-                  compare={hasPessimistic ? { mainName: 'Bežný príjem', name: 'Minimálny príjem', values: pessimistic } : undefined}
+                  months={shown.map((p) => p.date)}
+                  series={[
+                    { name: 'Bežný príjem', values: shown.map((p) => p.total_eur) },
+                    ...(hasPessimistic ? [{ name: 'Minimálny príjem', values: pessimistic }] : []),
+                  ]}
                 />
               </CardContent>
             </Card>
-            <Section title={step === 1 ? 'Po mesiacoch' : 'Po rokoch'}>
-              <Card className="py-0">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="pl-4">Dátum</TableHead>
-                      {accounts.map((a) => <TableHead key={a.id} className="text-right">{a.name}</TableHead>)}
-                      <TableHead className="text-right last:pr-4">Spolu</TableHead>
-                      {hasPessimistic && <TableHead className="pr-4 text-right">Pri minime</TableHead>}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {points.filter((_, i) => i % step === 0).map((p) => (
-                      <TableRow key={p.date}>
-                        <TableHead scope="row" className="pl-4">{fmtDate(p.date)}</TableHead>
-                        {accounts.map((a) => (
-                          <TableCell key={a.id} className="text-right"><Amount cents={p.balances[a.id] ?? 0} currency={a.currency} /></TableCell>
-                        ))}
-                        <TableCell className="text-right last:pr-4"><Amount cents={p.total_eur} /></TableCell>
-                        {p.pessimistic_total_eur !== null && (
-                          <TableCell className="pr-4 text-right"><Amount cents={p.pessimistic_total_eur} /></TableCell>
-                        )}
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </Card>
-            </Section>
+            <AccountChart points={shown.map((p) => ({ month: p.date, balances: p.balances }))} accounts={accounts} />
             <p className="text-muted-foreground">
               Odhad počíta s dnešným kurzom, úrokmi a opakovanými platbami a s tým, že sa plán nezmení.
               {hasPessimistic && ' Zostatky jednotlivých účtov sú pri bežnom príjme.'}

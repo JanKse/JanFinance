@@ -1,10 +1,8 @@
 import { useState } from 'react'
-import { AccountOptions, Amount, Choice, Empty, Header, Load, Section, ViewLink } from '@/components/app'
-import { BalanceChart } from '@/components/BalanceChart'
+import { Amount, Choice, Empty, Header, Load, Section, ViewLink } from '@/components/app'
+import { AccountChart } from '@/components/BalanceChart'
 import { BarChart } from '@/components/BarChart'
-import { LineChart } from '@/components/LineChart'
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { NativeSelect } from '@/components/ui/native-select'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useData, type Account, type HistoryPoint } from '@/lib/api'
 import { fmtMonth } from '@/lib/date'
@@ -12,36 +10,15 @@ import { money } from '@/lib/format'
 
 const RANGES = [['6', '6 mesiacov'], ['12', '1 rok'], ['24', '2 roky']] as const
 
-/** Change over the shown period, spelled out so it does not rely on the line alone. */
+/** Change over the shown period, spelled out so it does not rely on the chart alone. */
 function change(from: number, to: number) {
   const diff = to - from
   return `${diff > 0 ? '+' : ''}${money(diff)} za zobrazené obdobie`
 }
 
-function AccountChart({ points, accounts }: { points: HistoryPoint[]; accounts: Account[] }) {
-  const [selected, setSelected] = useState(accounts[0].id)
-  const account = accounts.find((a) => a.id === selected) ?? accounts[0]
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Zostatok účtu</CardTitle>
-        <CardDescription>V mene účtu ({account.currency})</CardDescription>
-        <CardAction>
-          <NativeSelect aria-label="Účet v grafe" value={account.id} onChange={(e) => setSelected(Number(e.target.value))}>
-            <AccountOptions accounts={accounts} />
-          </NativeSelect>
-        </CardAction>
-      </CardHeader>
-      <CardContent>
-        <BalanceChart account={account} points={points} />
-      </CardContent>
-    </Card>
-  )
-}
-
 function Charts({ points, accounts }: { points: HistoryPoint[]; accounts: Account[] }) {
   const last = points[points.length - 1]
-  const invested = points.flatMap((p) => (p.investments_eur === null ? [] : [{ date: p.date, value: p.investments_eur }]))
+  const invested = points.flatMap((p) => (p.investments_eur === null ? [] : [{ month: p.month, value: p.investments_eur }]))
   const months = points.map((p) => p.month)
   return (
     <>
@@ -54,7 +31,7 @@ function Charts({ points, accounts }: { points: HistoryPoint[]; accounts: Accoun
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <LineChart label="Majetok spolu" points={points.map((p) => ({ date: p.date, value: p.total_eur }))} />
+          <BarChart label="Majetok spolu" months={months} series={[{ name: 'Majetok', values: points.map((p) => p.total_eur) }]} />
         </CardContent>
       </Card>
       <Card>
@@ -73,7 +50,9 @@ function Charts({ points, accounts }: { points: HistoryPoint[]; accounts: Accoun
       {invested.length > 0 && (
         <Card>
           <CardHeader><CardTitle>Investície v eurách</CardTitle></CardHeader>
-          <CardContent><LineChart label="Investície" points={invested} /></CardContent>
+          <CardContent>
+            <BarChart label="Investície" months={invested.map((p) => p.month)} series={[{ name: 'Investície', values: invested.map((p) => p.value) }]} />
+          </CardContent>
         </Card>
       )}
       <AccountChart points={points} accounts={accounts} />

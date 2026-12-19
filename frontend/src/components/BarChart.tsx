@@ -5,7 +5,7 @@ import { money } from '@/lib/format'
 
 export interface Series {
   name: string
-  /** Amounts in cents, one per month, never negative. */
+  /** Amounts in cents, one per month. Negative bars hang below zero. */
   values: number[]
 }
 
@@ -45,7 +45,8 @@ export function BarChart({ months, series, label, currency }: { months: string[]
             <g key={month}>
               {series.map((s, j) => {
                 const top = y(s.values[i])
-                const height = y(0) - top
+                const height = Math.abs(y(0) - top)
+                const down = s.values[i] < 0 ? -1 : 1
                 const r = Math.min(4, bar / 2, height)
                 const left = center(i) - group / 2 + j * (bar + GAP)
                 return (
@@ -53,7 +54,7 @@ export function BarChart({ months, series, label, currency }: { months: string[]
                     <path
                       key={s.name}
                       className={FILL[j]}
-                      d={`M${left},${y(0)}V${top + r}Q${left},${top} ${left + r},${top}H${left + bar - r}Q${left + bar},${top} ${left + bar},${top + r}V${y(0)}Z`}
+                      d={`M${left},${y(0)}V${top + down * r}Q${left},${top} ${left + r},${top}H${left + bar - r}Q${left + bar},${top} ${left + bar},${top + down * r}V${y(0)}Z`}
                     />
                   )
                 )
