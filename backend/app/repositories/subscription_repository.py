@@ -2,7 +2,7 @@ from datetime import date
 
 from sqlalchemy import select
 
-from app.models import Subscription, SubscriptionPayment
+from app.models import Subscription, SubscriptionPayment, SubscriptionType
 from app.repositories.base import Repository
 
 
@@ -15,6 +15,11 @@ class SubscriptionRepository(Repository[Subscription]):
         if active_only:
             query = query.where(Subscription.active)
         return list(await self.session.scalars(query))
+
+    async def active_expenses(self) -> list[Subscription]:
+        return [
+            row for row in await self.all(active_only=True) if row.type == SubscriptionType.vydavok
+        ]
 
 
 class SubscriptionPaymentRepository(Repository[SubscriptionPayment]):

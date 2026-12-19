@@ -30,7 +30,8 @@ async def project(
     # Fixed monthly changes except interest and deposits, which savings_step handles.
     monthly = dict.fromkeys(accounts, 0)
     monthly[main.id] -= plan.monthly_expenses
-    for subscription in await SubscriptionRepository(session).all(active_only=True):
+    # Recurring income is already a part of the estimated income.
+    for subscription in await SubscriptionRepository(session).active_expenses():
         monthly[subscription.account_id] -= subscription.amount
     for account in accounts.values():
         monthly[main.id] -= converter.convert(

@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from app.dates import next_date
+from app.dates import add_months, next_date
 
 
 @pytest.mark.parametrize(
@@ -59,3 +59,33 @@ def test_deleting_subscription_keeps_payments(api, add_account):
     api.post(f"/api/subscriptions/{id}/pay", json={})
     assert api.delete(f"/api/subscriptions/{id}").status_code == 204
     assert len(api.get("/api/transactions").json()) == 1
+
+
+def test_recurring_income(api, add_account):
+    today = date.today()
+    last_month = add_months(today.replace(day=1), -1)
+    main = add_account(opening=0, opened_on=last_month.isoformat())
+    assert create(api, main).json()["type"] == "vydavok"
+    assert create(api, main, type="prevod").status_code == 422
+    income = create(
+        api,
+        main,
+        name="Nájomné",
+        type="prijem",
+        category="Príjem",
+        amount=500_00,
+        next_due=last_month.isoformat(),
+    ).json()
+    api.put("/api/plan", json={"main_account_id": main, "monthly_expenses": 0})
+
+    overview = api.get("/api/overview").json()
+    assert [row["type"] for row in overview["due_subscriptions"]] == ["vydavok", "prijem"]
+    assert overview["subscriptions_eur"] == 9_99
+
+    paid = api.post(f"/api/subscriptions/{income['id']}/pay", json={"amount": 510_00}).json()
+    assert (paid["type"], paid["amount"], paid["note"]) == ("prijem", 510_00, "Nájomné")
+    assert api.get("/api/accounts").json()[0]["balance"] == 510_00
+    # The confirmed income is in the average, so the projection must not add it again.
+    assert api.get("/api/plan").json()["income"]["amount"] == 510_00
+    points = api.get("/api/projection", params={"months": 1}).json()
+    assert [p["total_eur"] for p in points] == [510_00, 510_00 + 510_00 - 9_99]

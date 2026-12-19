@@ -3,10 +3,12 @@ from datetime import date as Date
 from pydantic import BaseModel, Field, model_validator
 
 from app.dates import on_day
+from app.models import SubscriptionType
 
 
 class SubscriptionIn(BaseModel):
     name: str = Field(min_length=1)
+    type: SubscriptionType = SubscriptionType.vydavok
     amount: int = Field(gt=0, description="Monthly amount in the account currency")
     next_due: Date
     due_day: int | None = Field(

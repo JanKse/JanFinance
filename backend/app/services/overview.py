@@ -5,7 +5,7 @@ from datetime import date as Date
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dates import month_end
-from app.models import Currency, TransactionType
+from app.models import Currency, SubscriptionType, TransactionType
 from app.repositories import AccountRepository, SubscriptionRepository, TransactionRepository
 from app.schemas.overview import AccountOverview, Overview, PendingInterest
 from app.schemas.rate import RateOut
@@ -48,7 +48,9 @@ async def build_overview(session: AsyncSession, today: Date) -> Overview:
         month_expenses_eur=await month_total(TransactionType.vydavok),
         month_car_eur=await month_total(TransactionType.vydavok, car_only=True),
         subscriptions_eur=sum(
-            converter.to_eur(row.amount, currencies[row.account_id]) for row in subscriptions
+            converter.to_eur(row.amount, currencies[row.account_id])
+            for row in subscriptions
+            if row.type == SubscriptionType.vydavok
         ),
         due_subscriptions=[subscription_out(row) for row in subscriptions if row.next_due <= today],
         pending_interest=[

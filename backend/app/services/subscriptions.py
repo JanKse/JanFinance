@@ -16,17 +16,17 @@ def subscription_out(row: Subscription) -> SubscriptionOut:
 
 async def pay_subscription(session: AsyncSession, id: int, body: PaymentIn) -> Transaction:
     """Records the payment for the next due date and moves the date forward."""
-    row = found(await SubscriptionRepository(session).get(id), "Predplatné neexistuje.")
+    row = found(await SubscriptionRepository(session).get(id), "Opakovaná platba neexistuje.")
     if not row.active:
-        raise ConflictError("Predplatné nie je aktívne.")
+        raise ConflictError("Opakovaná platba nie je aktívna.")
     payments = SubscriptionPaymentRepository(session)
     if await payments.is_paid(id, row.next_due):
-        raise ConflictError("Tento termín je už zaplatený.")
+        raise ConflictError("Tento termín je už zapísaný.")
     transaction = await add_transaction(
         session,
         TransactionIn(
             date=body.date or row.next_due,
-            type=TransactionType.vydavok,
+            type=TransactionType(row.type),
             amount=body.amount or row.amount,
             account_id=row.account_id,
             category=row.category,

@@ -1,4 +1,5 @@
 from datetime import date as Date
+from enum import StrEnum
 
 from sqlalchemy import ForeignKey, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
@@ -6,11 +7,19 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.database import Base
 
 
+class SubscriptionType(StrEnum):
+    vydavok = "vydavok"
+    prijem = "prijem"
+
+
 class Subscription(Base):
+    """Any payment repeated every month, incoming or outgoing."""
+
     __tablename__ = "subscriptions"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str]
+    type: Mapped[SubscriptionType]
     amount: Mapped[int]
     next_due: Mapped[Date]
     due_day: Mapped[int]

@@ -7,7 +7,7 @@ from app.models.goal import Goal
 from app.models.interest import InterestPosting
 from app.models.plan import IncomeMethod, Plan
 from app.models.portfolio import PortfolioPosition, PortfolioSync, PortfolioValue
-from app.models.subscription import Subscription, SubscriptionPayment
+from app.models.subscription import Subscription, SubscriptionPayment, SubscriptionType
 from app.models.transaction import Transaction, TransactionType
 
 __all__ = [
@@ -27,6 +27,7 @@ __all__ = [
     "PortfolioValue",
     "Subscription",
     "SubscriptionPayment",
+    "SubscriptionType",
     "Transaction",
     "TransactionType",
 ]

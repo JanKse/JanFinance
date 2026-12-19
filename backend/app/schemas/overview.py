@@ -23,7 +23,9 @@ class Overview(BaseModel):
     month_income_eur: int
     month_expenses_eur: int
     month_car_eur: int
-    subscriptions_eur: int = Field(description="Monthly total of active subscriptions")
-    due_subscriptions: list[SubscriptionOut] = Field(description="Payments to confirm")
+    subscriptions_eur: int = Field(description="Monthly total of active recurring expenses")
+    due_subscriptions: list[SubscriptionOut] = Field(
+        description="Recurring payments to confirm, incoming and outgoing"
+    )
     pending_interest: list[PendingInterest] = Field(description="Interest to confirm")
     goals: list[GoalOut]

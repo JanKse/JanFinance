@@ -28,7 +28,7 @@ async def create_subscription(body: SubscriptionIn, session: SessionDep) -> Subs
 async def update_subscription(
     id: int, body: SubscriptionIn, session: SessionDep
 ) -> SubscriptionOut:
-    row = found(await SubscriptionRepository(session).get(id), "Predplatné neexistuje.")
+    row = found(await SubscriptionRepository(session).get(id), "Opakovaná platba neexistuje.")
     found(await AccountRepository(session).get(body.account_id), "Účet neexistuje.")
     for name, value in body.model_dump().items():
         setattr(row, name, value)
@@ -40,7 +40,7 @@ async def update_subscription(
 async def delete_subscription(id: int, session: SessionDep) -> None:
     """Recorded payments stay among the transactions."""
     subscriptions = SubscriptionRepository(session)
-    await subscriptions.delete(found(await subscriptions.get(id), "Predplatné neexistuje."))
+    await subscriptions.delete(found(await subscriptions.get(id), "Opakovaná platba neexistuje."))
     await session.commit()
 
 

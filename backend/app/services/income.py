@@ -85,7 +85,7 @@ async def deposit_shares(session: AsyncSession, today: Date) -> DepositShares:
         return DepositShares(Decimal(1), None)
     accounts = {account.id: account for account in await AccountRepository(session).all()}
     main = found(accounts.get(plan.main_account_id), "Účet neexistuje.")
-    subscriptions = await SubscriptionRepository(session).all(active_only=True)
+    subscriptions = await SubscriptionRepository(session).active_expenses()
     converter = await Converter.load(session, (account.currency for account in accounts.values()))
     expenses = plan.monthly_expenses + sum(
         converter.convert(row.amount, accounts[row.account_id].currency, main.currency)
