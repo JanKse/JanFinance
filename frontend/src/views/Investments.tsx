@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Amount, Empty, ErrorAlert, Header, Load, Profit, Row, Rows, Section, Stats } from '@/components/app'
 import { LineChart } from '@/components/LineChart'
+import { PositionRow } from '@/components/PositionRow'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { mutate, useData, type Investments as Data, type Performance, type Portfolio } from '@/lib/api'
@@ -53,6 +54,8 @@ function PerformanceView({ performance: r, currency }: { performance: Performanc
 function PortfolioView({ portfolio: p }: { portfolio: Portfolio }) {
   // Positions without a known cost have no profit, so the sum covers only the rest.
   const profits = p.positions.flatMap((x) => (x.unrealized_pnl_eur === null ? [] : [x.unrealized_pnl_eur]))
+  const stocks = p.positions.filter((x) => x.category === 'STK')
+  const hasTimeTest = p.positions.some((x) => x.lots?.some((lot) => lot.tax_free_on !== null))
   const foreign = p.currency !== 'EUR'
   return (
     <>
@@ -95,23 +98,19 @@ function PortfolioView({ portfolio: p }: { portfolio: Portfolio }) {
       <Section title="Pozície">
         {p.positions.length === 0 ? <Empty>V portfóliu nie sú žiadne pozície.</Empty> : (
           <Rows>
-            {p.positions.map((x) => (
-              <Row
-                key={`${x.symbol}-${x.isin}-${x.currency}`}
-                title={x.symbol}
-                detail={`${x.description}, množstvo ${num(x.quantity, 4)}, cena ${num(x.price, 4)} ${x.currency}`}
-              >
-                <div className="text-right">
-                  <Amount cents={x.value_eur} />
-                  {x.unrealized_pnl_eur !== null && (
-                    <div className="text-muted-foreground">
-                      {x.unrealized_pnl_eur < 0 ? 'strata' : 'zisk'} <Profit cents={x.unrealized_pnl_eur} />
-                    </div>
-                  )}
-                </div>
-              </Row>
-            ))}
+            {p.positions.map((x) => <PositionRow key={`${x.symbol}-${x.isin}-${x.currency}`} position={x} />)}
           </Rows>
+        )}
+        {hasTimeTest && (
+          <p className="text-muted-foreground">
+            Časový test je 1 rok a ráta sa od dátumu obchodu. Zákon žiada aj to, aby bol cenný papier na burze viac ako rok, to appka nevie overiť.
+            Na opcie sa nevzťahuje.
+          </p>
+        )}
+        {stocks.length > 0 && stocks.every((x) => !x.lots?.length) && (
+          <p className="text-muted-foreground">
+            Jednotlivé nákupy a časový test sa ukážu, keď vo Flex Query v IBKR pri Open Positions označíš aj úroveň Lot a portfólio znova stiahneš.
+          </p>
         )}
       </Section>
     </>

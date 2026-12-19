@@ -149,9 +149,25 @@ export interface HistoryPoint {
   car_eur: number
 }
 
+/** One purchase inside a position. */
+export interface Lot {
+  acquired_on: string | null
+  quantity: number
+  /** In whole currency units. */
+  open_price: number | null
+  value_eur: number
+  unrealized_pnl_eur: number | null
+  /** First day a sale passes the one year time test, null when the test does not apply. */
+  tax_free_on: string | null
+  /** 0 when the test has passed. */
+  days_left: number | null
+}
+
 export interface Position {
   symbol: string
   description: string
+  /** IBKR asset class, e.g. STK or OPT. */
+  category: string
   isin: string | null
   currency: string
   quantity: number
@@ -159,6 +175,10 @@ export interface Position {
   price: number
   value_eur: number
   unrealized_pnl_eur: number | null
+  /** Quantity past the time test, null for options and without lots. Missing in older backends. */
+  tax_free_quantity?: number | null
+  /** Oldest first, empty when the IBKR report has no Lot level. Missing in older backends. */
+  lots?: Lot[]
 }
 
 /** Result without the effect of deposits. Totals are in the base currency. */
