@@ -1,0 +1,35 @@
+from datetime import date
+
+from sqlalchemy import case, func, or_, select
+
+from ..models import Account, Transaction, TransactionType
+from .base import Repository
+from .transactions import touches
+
+
+class AccountRepository(Repository[Account]):
+    model = Account
+
+    def all(self) -> list[Account]:
+        return list(self.session.scalars(select(Account).order_by(Account.id)))
+
+    def balance(self, account: Account, as_of: date) -> int:
+        """Balance at the end of the as_of day."""
+        incoming = or_(
+            Transaction.to_account_id == account.id,
+            Transaction.type == TransactionType.prijem,
+        )
+        signed = case(
+            # A transfer between currencies credits a different amount than it debits.
+            (incoming, func.coalesce(Transaction.to_amount, Transaction.amount)),
+            else_=-Transaction.amount,
+        )
+        moved = self.session.scalar(
+            select(func.coalesce(func.sum(signed), 0)).where(
+                touches(account.id), Transaction.date <= as_of
+            )
+        )
+        return account.opening + moved
+
+    def first_transaction_date(self, account_id: int) -> date | None:
+        return self.session.scalar(select(func.min(Transaction.date)).where(touches(account_id)))

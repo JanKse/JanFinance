@@ -4,41 +4,19 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import ForeignKey, UniqueConstraint, select
-from sqlalchemy.orm import Mapped, Session, mapped_column
+from sqlalchemy.orm import Session
 
-from .accounts import Account
-from .db import Base, get_or_404, get_session
-from .transactions import TransactionIn, TransactionOut, TransactionType, add_transaction
+from .db import found, get_session
+from .models import Subscription, SubscriptionPayment, TransactionType
+from .repositories import (
+    AccountRepository,
+    SubscriptionPaymentRepository,
+    SubscriptionRepository,
+)
+from .transactions import TransactionIn, TransactionOut, add_transaction
 
 router = APIRouter(prefix="/api/subscriptions", tags=["subscriptions"])
 Db = Annotated[Session, Depends(get_session)]
-
-
-class Subscription(Base):
-    __tablename__ = "subscriptions"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str]
-    amount: Mapped[int]
-    next_due: Mapped[Date]
-    due_day: Mapped[int]
-    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
-    category: Mapped[str]
-    active: Mapped[bool]
-
-
-class SubscriptionPayment(Base):
-    """Links a payment to its subscription. A due date can be paid only once."""
-
-    __tablename__ = "subscription_payments"
-    __table_args__ = (UniqueConstraint("subscription_id", "due"),)
-
-    transaction_id: Mapped[int] = mapped_column(
-        ForeignKey("transactions.id", ondelete="CASCADE"), primary_key=True
-    )
-    subscription_id: Mapped[int] = mapped_column(ForeignKey("subscriptions.id", ondelete="CASCADE"))
-    due: Mapped[Date]
 
 
 def on_day(year: int, month: int, day: int) -> Date:
@@ -86,23 +64,21 @@ def to_out(row: Subscription) -> SubscriptionOut:
 
 @router.get("")
 def list_subscriptions(session: Db) -> list[SubscriptionOut]:
-    query = select(Subscription).order_by(Subscription.next_due, Subscription.id)
-    return [to_out(row) for row in session.scalars(query)]
+    return [to_out(row) for row in SubscriptionRepository(session).all()]
 
 
 @router.post("", status_code=201)
 def create_subscription(body: SubscriptionIn, session: Db) -> SubscriptionOut:
-    get_or_404(session, Account, body.account_id, "Účet neexistuje.")
-    row = Subscription(**body.model_dump())
-    session.add(row)
+    found(AccountRepository(session).get(body.account_id), "Účet neexistuje.")
+    row = SubscriptionRepository(session).add(Subscription(**body.model_dump()))
     session.commit()
     return to_out(row)
 
 
 @router.put("/{id}")
 def update_subscription(id: int, body: SubscriptionIn, session: Db) -> SubscriptionOut:
-    row = get_or_404(session, Subscription, id, "Predplatné neexistuje.")
-    get_or_404(session, Account, body.account_id, "Účet neexistuje.")
+    row = found(SubscriptionRepository(session).get(id), "Predplatné neexistuje.")
+    found(AccountRepository(session).get(body.account_id), "Účet neexistuje.")
     for name, value in body.model_dump().items():
         setattr(row, name, value)
     session.commit()
@@ -112,18 +88,19 @@ def update_subscription(id: int, body: SubscriptionIn, session: Db) -> Subscript
 @router.delete("/{id}", status_code=204)
 def delete_subscription(id: int, session: Db) -> None:
     """Recorded payments stay among the transactions."""
-    session.delete(get_or_404(session, Subscription, id, "Predplatné neexistuje."))
+    subscriptions = SubscriptionRepository(session)
+    subscriptions.delete(found(subscriptions.get(id), "Predplatné neexistuje."))
     session.commit()
 
 
 @router.post("/{id}/pay", status_code=201)
 def pay(id: int, body: PaymentIn, session: Db) -> TransactionOut:
     """Records the payment for the next due date and moves the date forward."""
-    row = get_or_404(session, Subscription, id, "Predplatné neexistuje.")
+    row = found(SubscriptionRepository(session).get(id), "Predplatné neexistuje.")
     if not row.active:
         raise HTTPException(409, "Predplatné nie je aktívne.")
-    paid = select(SubscriptionPayment).filter_by(subscription_id=id, due=row.next_due)
-    if session.scalar(paid) is not None:
+    payments = SubscriptionPaymentRepository(session)
+    if payments.is_paid(id, row.next_due):
         raise HTTPException(409, "Tento termín je už zaplatený.")
     transaction = add_transaction(
         session,
@@ -136,7 +113,7 @@ def pay(id: int, body: PaymentIn, session: Db) -> TransactionOut:
             note=row.name,
         ),
     )
-    session.add(
+    payments.add(
         SubscriptionPayment(transaction_id=transaction.id, subscription_id=id, due=row.next_due)
     )
     row.next_due = next_date(row.next_due, row.due_day)

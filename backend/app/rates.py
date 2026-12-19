@@ -12,25 +12,15 @@ from urllib.request import urlopen
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import select
-from sqlalchemy.orm import Mapped, Session, mapped_column
+from sqlalchemy.orm import Session
 
-from .accounts import Currency
-from .db import Base, get_session
+from .db import get_session
+from .models import Currency, ExchangeRate
+from .repositories import RateRepository
 
 URL = "https://api.frankfurter.dev/v2/providers/ecb/rates?base=EUR&quotes=CZK"
 
 router = APIRouter(prefix="/api/rates", tags=["rates"])
-
-
-class ExchangeRate(Base):
-    """One row per fetch day, so that the API is called at most once a day."""
-
-    __tablename__ = "exchange_rates"
-
-    fetched_on: Mapped[Date] = mapped_column(primary_key=True)
-    date: Mapped[Date]
-    czk_per_eur: Mapped[float]
 
 
 class RateOut(BaseModel):
@@ -51,7 +41,8 @@ def fetch() -> tuple[Date, float]:
 
 def current_rate(session: Session) -> ExchangeRate:
     """Today's rate, or the last stored one if the API is down."""
-    latest = session.scalar(select(ExchangeRate).order_by(ExchangeRate.fetched_on.desc()).limit(1))
+    rates = RateRepository(session)
+    latest = rates.latest()
     today = Date.today()
     if latest is not None and latest.fetched_on == today:
         return latest
@@ -61,7 +52,7 @@ def current_rate(session: Session) -> ExchangeRate:
         if latest is None:
             raise HTTPException(503, "Kurz EUR/CZK sa nepodarilo stiahnuť a žiadny nie je uložený.")
         return latest
-    row = session.merge(ExchangeRate(fetched_on=today, date=published, czk_per_eur=rate))
+    row = rates.save(ExchangeRate(fetched_on=today, date=published, czk_per_eur=rate))
     session.commit()
     return row
 

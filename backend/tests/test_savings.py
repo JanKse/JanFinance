@@ -2,7 +2,7 @@ from datetime import date
 
 from sqlalchemy.orm import Session
 
-from app.accounts import Account
+from app.models import Account
 from app.savings import pending_interest
 
 

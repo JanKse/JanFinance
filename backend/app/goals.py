@@ -3,12 +3,12 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import ForeignKey, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Mapped, Session, mapped_column
+from sqlalchemy.orm import Session
 
-from .accounts import Account, AccountKind, Currency, balance
-from .db import Base, get_or_404, get_session
+from .db import found, get_session
+from .models import Account, AccountKind, Currency, Goal
+from .repositories import AccountRepository, GoalRepository
 from .savings import savings_step
 from .subscriptions import on_day
 
@@ -16,18 +16,6 @@ router = APIRouter(prefix="/api/goals", tags=["goals"])
 Db = Annotated[Session, Depends(get_session)]
 
 MAX_MONTHS = 600
-
-
-class Goal(Base):
-    """Every goal has its own savings account, the target is in its currency."""
-
-    __tablename__ = "goals"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str]
-    target: Mapped[int]
-    deadline: Mapped[Date | None]
-    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), unique=True)
 
 
 class GoalIn(BaseModel):
@@ -62,8 +50,9 @@ def reached_on(saved: int, target: int, account: Account, today: Date) -> Date |
 
 def to_out(session: Session, goal: Goal) -> GoalOut:
     today = Date.today()
-    account = session.get_one(Account, goal.account_id)
-    saved = balance(session, account, today)
+    accounts = AccountRepository(session)
+    account = found(accounts.get(goal.account_id), "Účet neexistuje.")
+    saved = accounts.balance(account, today)
     reached = reached_on(saved, goal.target, account, today)
     on_track = None
     if goal.deadline is not None:
@@ -84,17 +73,17 @@ def to_out(session: Session, goal: Goal) -> GoalOut:
 
 
 def all_goals(session: Session) -> list[GoalOut]:
-    return [to_out(session, goal) for goal in session.scalars(select(Goal).order_by(Goal.id))]
+    return [to_out(session, goal) for goal in GoalRepository(session).all()]
 
 
 def save(session: Session, goal: Goal, body: GoalIn) -> GoalOut:
-    account = get_or_404(session, Account, body.account_id, "Účet neexistuje.")
+    account = found(AccountRepository(session).get(body.account_id), "Účet neexistuje.")
     if account.kind != AccountKind.sporiaci:
         raise HTTPException(422, "Cieľ potrebuje sporiaci účet.")
     for name, value in body.model_dump().items():
         setattr(goal, name, value)
-    session.add(goal)
     try:
+        GoalRepository(session).add(goal)
         session.commit()
     except IntegrityError:
         session.rollback()
@@ -114,10 +103,11 @@ def create_goal(body: GoalIn, session: Db) -> GoalOut:
 
 @router.put("/{id}")
 def update_goal(id: int, body: GoalIn, session: Db) -> GoalOut:
-    return save(session, get_or_404(session, Goal, id, "Cieľ neexistuje."), body)
+    return save(session, found(GoalRepository(session).get(id), "Cieľ neexistuje."), body)
 
 
 @router.delete("/{id}", status_code=204)
 def delete_goal(id: int, session: Db) -> None:
-    session.delete(get_or_404(session, Goal, id, "Cieľ neexistuje."))
+    goals = GoalRepository(session)
+    goals.delete(found(goals.get(id), "Cieľ neexistuje."))
     session.commit()

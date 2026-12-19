@@ -33,8 +33,7 @@ def get_session(request: Request) -> Iterator[Session]:
         yield session
 
 
-def get_or_404[T](session: Session, model: type[T], id: int, message: str) -> T:
-    row = session.get(model, id)
+def found[T](row: T | None, message: str) -> T:
     if row is None:
         raise HTTPException(404, message)
     return row

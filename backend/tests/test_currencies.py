@@ -3,7 +3,7 @@ from datetime import date, timedelta
 from sqlalchemy.orm import Session
 
 from app import rates
-from app.accounts import Currency
+from app.models import Currency, ExchangeRate
 
 
 def test_transfer_between_currencies(api, add_account):
@@ -48,7 +48,7 @@ def test_rate_is_cached_and_survives_outage(api, monkeypatch):
     assert api.get("/api/rates/eur-czk").status_code == 503
     with Session(api.app.state.engine) as session:
         yesterday = date.today() - timedelta(days=1)
-        session.add(rates.ExchangeRate(fetched_on=yesterday, date=yesterday, czk_per_eur=24.0))
+        session.add(ExchangeRate(fetched_on=yesterday, date=yesterday, czk_per_eur=24.0))
         session.commit()
     assert api.get("/api/rates/eur-czk").json()["czk_per_eur"] == 24.0
 

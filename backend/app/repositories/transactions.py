@@ -1,0 +1,58 @@
+from collections import defaultdict
+from datetime import date
+
+from sqlalchemy import ColumnElement, func, or_, select
+
+from ..models import CarCost, Transaction, TransactionType
+from .base import Repository
+
+
+def touches(account_id: int) -> ColumnElement[bool]:
+    """Transactions from or to the account."""
+    return or_(Transaction.account_id == account_id, Transaction.to_account_id == account_id)
+
+
+class TransactionRepository(Repository[Transaction]):
+    model = Transaction
+
+    def search(
+        self,
+        *,
+        account_id: int | None,
+        since: date | None,
+        until: date | None,
+        limit: int,
+        offset: int,
+    ) -> list[Transaction]:
+        """Newest first."""
+        query = select(Transaction).order_by(Transaction.date.desc(), Transaction.id.desc())
+        if account_id is not None:
+            query = query.where(touches(account_id))
+        if since is not None:
+            query = query.where(Transaction.date >= since)
+        if until is not None:
+            query = query.where(Transaction.date <= until)
+        return list(self.session.scalars(query.limit(limit).offset(offset)))
+
+    def daily_changes(self, account_id: int) -> dict[date, int]:
+        """Net change of the account balance by day."""
+        changes: dict[date, int] = defaultdict(int)
+        for t in self.session.scalars(select(Transaction).where(touches(account_id))):
+            if t.to_account_id == account_id:
+                changes[t.date] += t.to_amount or t.amount
+            else:
+                changes[t.date] += t.amount if t.type == TransactionType.prijem else -t.amount
+        return changes
+
+    def totals(
+        self, type: TransactionType, since: date, until: date, *, car_only: bool = False
+    ) -> dict[int, int]:
+        """Sums by account id, each in the currency of its account."""
+        query = (
+            select(Transaction.account_id, func.sum(Transaction.amount))
+            .where(Transaction.type == type, Transaction.date.between(since, until))
+            .group_by(Transaction.account_id)
+        )
+        if car_only:
+            query = query.join(CarCost, CarCost.transaction_id == Transaction.id)
+        return {account_id: total for account_id, total in self.session.execute(query)}

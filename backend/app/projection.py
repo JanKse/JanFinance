@@ -5,29 +5,17 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import ForeignKey, select
-from sqlalchemy.orm import Mapped, Session, mapped_column
+from sqlalchemy.orm import Session
 
-from .accounts import Account, AccountKind, balance
-from .db import Base, get_or_404, get_session
+from .db import found, get_session
 from .goals import add_months
+from .models import AccountKind, Plan
 from .rates import Converter
+from .repositories import AccountRepository, PlanRepository, SubscriptionRepository
 from .savings import savings_step
-from .subscriptions import Subscription
 
 router = APIRouter(prefix="/api", tags=["projection"])
 Db = Annotated[Session, Depends(get_session)]
-
-
-class Plan(Base):
-    """A single row with id 1. Amounts are in the currency of the main account."""
-
-    __tablename__ = "plan"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    main_account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
-    monthly_income: Mapped[int]
-    monthly_expenses: Mapped[int]
 
 
 class PlanBody(BaseModel):
@@ -47,29 +35,30 @@ class ProjectionPoint(BaseModel):
 
 @router.get("/plan")
 def get_plan(session: Db) -> PlanBody | None:
-    return session.get(Plan, 1)
+    return PlanRepository(session).current()
 
 
 @router.put("/plan")
 def put_plan(body: PlanBody, session: Db) -> PlanBody:
-    account = get_or_404(session, Account, body.main_account_id, "Účet neexistuje.")
+    account = found(AccountRepository(session).get(body.main_account_id), "Účet neexistuje.")
     if account.kind == AccountKind.sporiaci:
         raise HTTPException(422, "Hlavný účet nemôže byť sporiaci.")
-    plan = session.merge(Plan(id=1, **body.model_dump()))
+    plan = PlanRepository(session).save(**body.model_dump())
     session.commit()
     return plan
 
 
 def project(session: Session, plan: Plan, months: int, today: Date) -> list[ProjectionPoint]:
     converter = Converter(session)
-    accounts = {a.id: a for a in session.scalars(select(Account).order_by(Account.id))}
+    repository = AccountRepository(session)
+    accounts = {account.id: account for account in repository.all()}
     main = accounts[plan.main_account_id]
-    balances = {id: balance(session, account, today) for id, account in accounts.items()}
+    balances = {id: repository.balance(account, today) for id, account in accounts.items()}
 
     # Fixed monthly changes except interest and deposits, which savings_step handles.
     monthly = dict.fromkeys(accounts, 0)
     monthly[main.id] += plan.monthly_income - plan.monthly_expenses
-    for subscription in session.scalars(select(Subscription).filter_by(active=True)):
+    for subscription in SubscriptionRepository(session).all(active_only=True):
         monthly[subscription.account_id] -= subscription.amount
     for account in accounts.values():
         monthly[main.id] -= converter.convert(
@@ -94,7 +83,7 @@ def project(session: Session, plan: Plan, months: int, today: Date) -> list[Proj
 def get_projection(
     session: Db, months: Annotated[int, Query(ge=1, le=360)] = 12
 ) -> list[ProjectionPoint]:
-    plan = session.get(Plan, 1)
+    plan = PlanRepository(session).current()
     if plan is None:
         raise HTTPException(409, "Najprv nastav plán s hlavným účtom, príjmom a výdavkami.")
     return project(session, plan, months, Date.today())

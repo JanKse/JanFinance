@@ -5,19 +5,18 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .accounts import Account, AccountOut
+from .accounts import AccountOut
 from .accounts import to_out as account_out
-from .cars import CarCost
 from .db import get_session
 from .goals import GoalOut, all_goals
+from .models import TransactionType
 from .rates import Converter, RateOut
+from .repositories import AccountRepository, SubscriptionRepository, TransactionRepository
 from .savings import InterestOut, month_end, pending_interest
-from .subscriptions import Subscription, SubscriptionOut
+from .subscriptions import SubscriptionOut
 from .subscriptions import to_out as subscription_out
-from .transactions import Transaction, TransactionType
 
 router = APIRouter(prefix="/api/overview", tags=["overview"])
 
@@ -47,7 +46,7 @@ class Overview(BaseModel):
 def get_overview(session: Annotated[Session, Depends(get_session)]) -> Overview:
     today = Date.today()
     converter = Converter(session)
-    rows = list(session.scalars(select(Account).order_by(Account.id)))
+    rows = AccountRepository(session).all()
     currencies = {row.id: row.currency for row in rows}
 
     accounts = []
@@ -59,21 +58,19 @@ def get_overview(session: Annotated[Session, Depends(get_session)]) -> Overview:
             )
         )
 
-    def month_total(query) -> int:
-        query = query.where(Transaction.date.between(today.replace(day=1), month_end(today)))
-        sums = session.execute(query.group_by(Transaction.account_id))
-        return sum(converter.to_eur(amount, currencies[id]) for id, amount in sums)
+    def month_total(type: TransactionType, *, car_only: bool = False) -> int:
+        sums = TransactionRepository(session).totals(
+            type, today.replace(day=1), month_end(today), car_only=car_only
+        )
+        return sum(converter.to_eur(amount, currencies[id]) for id, amount in sums.items())
 
-    amounts = select(Transaction.account_id, func.sum(Transaction.amount))
-    subscriptions = list(
-        session.scalars(select(Subscription).filter_by(active=True).order_by(Subscription.next_due))
-    )
+    subscriptions = SubscriptionRepository(session).all(active_only=True)
     return Overview(
         total_eur=sum(account.balance_eur for account in accounts),
         accounts=accounts,
-        month_income_eur=month_total(amounts.where(Transaction.type == TransactionType.prijem)),
-        month_expenses_eur=month_total(amounts.where(Transaction.type == TransactionType.vydavok)),
-        month_car_eur=month_total(amounts.join(CarCost, CarCost.transaction_id == Transaction.id)),
+        month_income_eur=month_total(TransactionType.prijem),
+        month_expenses_eur=month_total(TransactionType.vydavok),
+        month_car_eur=month_total(TransactionType.vydavok, car_only=True),
         subscriptions_eur=sum(
             converter.to_eur(row.amount, currencies[row.account_id]) for row in subscriptions
         ),

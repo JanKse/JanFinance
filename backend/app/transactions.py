@@ -1,37 +1,16 @@
 from datetime import date as Date
-from enum import StrEnum
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import CheckConstraint, ForeignKey, or_, select
-from sqlalchemy.orm import Mapped, Session, mapped_column
+from sqlalchemy.orm import Session
 
-from .db import Base, get_or_404, get_session
+from .db import found, get_session
+from .models import Transaction, TransactionType
+from .repositories import AccountRepository, TransactionRepository
 
 router = APIRouter(prefix="/api/transactions", tags=["transactions"])
 Db = Annotated[Session, Depends(get_session)]
-
-
-class TransactionType(StrEnum):
-    prijem = "prijem"
-    vydavok = "vydavok"
-    prevod = "prevod"
-
-
-class Transaction(Base):
-    __tablename__ = "transactions"
-    __table_args__ = (CheckConstraint("amount > 0"), CheckConstraint("to_amount > 0"))
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    date: Mapped[Date] = mapped_column(index=True)
-    type: Mapped[TransactionType]
-    amount: Mapped[int]
-    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), index=True)
-    to_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), index=True)
-    to_amount: Mapped[int | None]
-    category: Mapped[str]
-    note: Mapped[str]
 
 
 class TransactionIn(BaseModel):
@@ -62,11 +41,10 @@ class TransactionOut(TransactionIn):
 
 
 def check_accounts(session: Session, body: TransactionIn) -> None:
-    from .accounts import Account
-
+    accounts = AccountRepository(session)
     currencies = set()
     for account_id in filter(None, (body.account_id, body.to_account_id)):
-        account = get_or_404(session, Account, account_id, "Účet neexistuje.")
+        account = found(accounts.get(account_id), "Účet neexistuje.")
         if body.date < account.opened_on:
             raise HTTPException(422, f"Dátum je pred založením účtu {account.name}.")
         currencies.add(account.currency)
@@ -79,10 +57,7 @@ def check_accounts(session: Session, body: TransactionIn) -> None:
 def add_transaction(session: Session, body: TransactionIn) -> Transaction:
     """Adds a transaction without committing, so the caller can save it with its link."""
     check_accounts(session, body)
-    transaction = Transaction(**body.model_dump())
-    session.add(transaction)
-    session.flush()
-    return transaction
+    return TransactionRepository(session).add(Transaction(**body.model_dump()))
 
 
 @router.get("")
@@ -94,16 +69,9 @@ def list_transactions(
     limit: Annotated[int, Query(ge=1, le=1000)] = 200,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[TransactionOut]:
-    query = select(Transaction).order_by(Transaction.date.desc(), Transaction.id.desc())
-    if account_id is not None:
-        query = query.where(
-            or_(Transaction.account_id == account_id, Transaction.to_account_id == account_id)
-        )
-    if since is not None:
-        query = query.where(Transaction.date >= since)
-    if until is not None:
-        query = query.where(Transaction.date <= until)
-    return list(session.scalars(query.limit(limit).offset(offset)))
+    return TransactionRepository(session).search(
+        account_id=account_id, since=since, until=until, limit=limit, offset=offset
+    )
 
 
 @router.post("", status_code=201)
@@ -115,7 +83,7 @@ def create_transaction(body: TransactionIn, session: Db) -> TransactionOut:
 
 @router.put("/{id}")
 def update_transaction(id: int, body: TransactionIn, session: Db) -> TransactionOut:
-    transaction = get_or_404(session, Transaction, id, "Transakcia neexistuje.")
+    transaction = found(TransactionRepository(session).get(id), "Transakcia neexistuje.")
     if body.type != transaction.type:
         # A car cost or a subscription may be linked to the expense.
         raise HTTPException(422, "Typ transakcie sa nedá zmeniť, zmaž ju a vytvor novú.")
@@ -128,5 +96,6 @@ def update_transaction(id: int, body: TransactionIn, session: Db) -> Transaction
 
 @router.delete("/{id}", status_code=204)
 def delete_transaction(id: int, session: Db) -> None:
-    session.delete(get_or_404(session, Transaction, id, "Transakcia neexistuje."))
+    transactions = TransactionRepository(session)
+    transactions.delete(found(transactions.get(id), "Transakcia neexistuje."))
     session.commit()
