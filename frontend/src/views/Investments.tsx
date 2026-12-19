@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Amount, Empty, ErrorAlert, Header, Load, Row, Rows, Section, Stats } from '@/components/app'
+import { Amount, Empty, ErrorAlert, Header, Load, Profit, Row, Rows, Section, Stats } from '@/components/app'
 import { LineChart } from '@/components/LineChart'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -28,7 +28,7 @@ function PortfolioView({ portfolio: p }: { portfolio: Portfolio }) {
       <Stats
         items={[
           ['Hotovosť', money(p.cash_eur)],
-          ['Nerealizovaný zisk', profits.length > 0 ? money(profits.reduce((sum, x) => sum + x, 0)) : 'neznámy'],
+          ['Nerealizovaný zisk', profits.length > 0 ? <Profit cents={profits.reduce((sum, x) => sum + x, 0)} /> : 'neznámy'],
         ]}
       />
       {p.history.length > 0 && (
@@ -57,7 +57,7 @@ function PortfolioView({ portfolio: p }: { portfolio: Portfolio }) {
                   <Amount cents={x.value_eur} />
                   {x.unrealized_pnl_eur !== null && (
                     <div className="text-muted-foreground">
-                      zisk <Amount cents={x.unrealized_pnl_eur} />
+                      {x.unrealized_pnl_eur < 0 ? 'strata' : 'zisk'} <Profit cents={x.unrealized_pnl_eur} />
                     </div>
                   )}
                 </div>

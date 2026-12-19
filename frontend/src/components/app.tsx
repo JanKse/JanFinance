@@ -54,6 +54,11 @@ export const Amount = ({ cents, currency }: { cents: number; currency?: string }
   <span className={cn('whitespace-nowrap tabular-nums', cents < 0 && 'text-destructive')}>{money(cents, currency)}</span>
 )
 
+/** Profit in green with a plus sign, loss in red. */
+export const Profit = ({ cents }: { cents: number }) => (
+  <span className={cn('whitespace-nowrap', cents > 0 && 'text-green-700 dark:text-green-400')}>{cents > 0 && '+'}<Amount cents={cents} /></span>
+)
+
 export const Rows = ({ children }: { children: ReactNode }) => (
   <Card className="py-0">
     <ul className="divide-y">{children}</ul>
@@ -78,7 +83,7 @@ export const Row = ({ title, detail, faded, children }: RowProps) => (
   </li>
 )
 
-export const Stats = ({ items }: { items: (readonly [label: string, value: string])[] }) => (
+export const Stats = ({ items }: { items: (readonly [label: string, value: ReactNode])[] }) => (
   <dl className="grid grid-cols-2 gap-3 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none">
     {items.map(([label, value]) => (
       <Card key={label} size="sm" className="gap-1 px-3">
