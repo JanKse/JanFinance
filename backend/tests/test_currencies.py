@@ -1,0 +1,60 @@
+from datetime import date, timedelta
+
+from sqlalchemy.orm import Session
+
+from app import rates
+from app.accounts import Currency
+
+
+def test_transfer_between_currencies(api, add_account):
+    eur = add_account(opening=1000_00)
+    czk = add_account("Koruny", opening=0, currency="CZK")
+    body = {"date": "2026-02-01", "type": "prevod", "amount": 100_00, "account_id": eur,
+            "to_account_id": czk}
+    assert api.post("/api/transactions", json=body).status_code == 422
+    assert api.post("/api/transactions", json={**body, "to_amount": 2450_00}).status_code == 201
+    assert [a["balance"] for a in api.get("/api/accounts").json()] == [900_00, 2450_00]
+
+
+def test_same_currency_transfer_has_one_amount(api, add_account):
+    body = {"date": "2026-02-01", "type": "prevod", "amount": 1, "account_id": add_account(),
+            "to_account_id": add_account(), "to_amount": 2}
+    assert api.post("/api/transactions", json=body).status_code == 422
+
+
+def test_currency_is_fixed_and_limited(api, add_account):
+    id = add_account()
+    body = {"name": "Bežný", "kind": "bezny", "opening": 0, "opened_on": "2026-01-01"}
+    assert api.put(f"/api/accounts/{id}", json={**body, "currency": "CZK"}).status_code == 422
+    assert api.post("/api/accounts", json={**body, "currency": "USD"}).status_code == 422
+
+
+def test_conversion_rounds_to_cents(api):
+    with Session(api.app.state.engine) as session:
+        converter = rates.Converter(session)
+        assert converter.to_eur(100_00, Currency.CZK) == 4_00
+        assert converter.to_eur(13, Currency.CZK) == 1
+        assert converter.convert(1_00, Currency.EUR, Currency.CZK) == 25_00
+
+
+def test_rate_is_cached_and_survives_outage(api, monkeypatch):
+    calls = []
+
+    def fail():
+        calls.append(1)
+        raise OSError
+
+    monkeypatch.setattr(rates, "fetch", fail)
+    assert api.get("/api/rates/eur-czk").status_code == 503
+    with Session(api.app.state.engine) as session:
+        yesterday = date.today() - timedelta(days=1)
+        session.add(rates.ExchangeRate(fetched_on=yesterday, date=yesterday, czk_per_eur=24.0))
+        session.commit()
+    assert api.get("/api/rates/eur-czk").json()["czk_per_eur"] == 24.0
+
+    monkeypatch.setattr(rates, "fetch", lambda: (date.today(), 26.0))
+    assert api.get("/api/rates/eur-czk").json()["czk_per_eur"] == 26.0
+    monkeypatch.setattr(rates, "fetch", fail)
+    calls.clear()
+    assert api.get("/api/rates/eur-czk").json()["czk_per_eur"] == 26.0
+    assert calls == []
