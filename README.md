@@ -2,7 +2,7 @@
 
 Sledovanie osobných financií: účty v EUR a CZK, sporiace účty s úrokom, predplatné, náklady na auto, ciele, investície z IBKR, projekcia a prehľad v eurách.
 
-## Spustenie
+## Spustenie pri vývoji
 
 Treba [uv](https://docs.astral.sh/uv/) a Node.js. Backend a frontend bežia každý vo vlastnom termináli.
 
@@ -20,9 +20,41 @@ npm run dev
 
 Aplikácia je potom na <http://localhost:5173>, popis API na <http://localhost:8010/docs>.
 
+## Nasadenie v Dockeri (WSL)
+
+Celá aplikácia je jeden kontajner. V Ubuntu vo WSL:
+
+```bash
+cd /mnt/c/Project/JanFinance
+docker compose up -d --build
+```
+
+Beží na <http://localhost:8020>. Iný port nastaví premenná `JANFINANCE_PORT`. Rovnaký príkaz nasadí aj novú verziu. Kontajner sa po reštarte Dockeru spustí sám a pripojiť sa k nemu dá len z tohto počítača.
+
+Databáza je vo volume `janfinance-data`, oddelená od vývojovej databázy `backend/janfinance.db`. Príkaz `docker compose down -v` ju zmaže, bez `-v` ostane.
+
+Prenesenie vývojovej databázy do Dockeru, pri vypnutom vývojovom backende. Prepíše dáta v Dockeri:
+
+```bash
+docker compose up -d --build
+docker compose stop
+docker compose run --rm --user root -v ./backend/janfinance.db:/import.db:ro app sh -c "cp /import.db /data/janfinance.db && chown app:app /data/janfinance.db"
+docker compose start
+```
+
+Záloha:
+
+```bash
+docker compose stop
+docker compose cp app:/data/janfinance.db ./janfinance-zaloha.db
+docker compose start
+```
+
+Token IBKR sa číta z `backend/.env`, do obrazu sa nekopíruje. Po jeho zmene spusti znova `docker compose up -d`.
+
 ## Dáta
 
-Všetko je v súbore `backend/janfinance.db`, ktorý sa do gitu neukladá. Zálohuj ho skopírovaním pri vypnutom backende. Iné miesto nastaví premenná `JANFINANCE_DB`.
+Pri vývoji je všetko v súbore `backend/janfinance.db`, ktorý sa do gitu neukladá. Zálohuj ho skopírovaním pri vypnutom backende. Iné miesto nastaví premenná `JANFINANCE_DB`.
 
 Aplikácia nemá prihlasovanie, preto má bežať len na tomto počítači. Von sa pýta jedine na kurzy mien (Frankfurter API, kurzy ECB) a na výpis z IBKR, ak ho nastavíš.
 

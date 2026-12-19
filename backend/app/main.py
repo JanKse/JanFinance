@@ -3,9 +3,10 @@ from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.database import make_engine, upgrade_database
+from app.database import BACKEND_DIR, make_engine, upgrade_database
 from app.errors import AppError
 from app.routers import (
     accounts,
@@ -21,6 +22,9 @@ from app.routers import (
     transactions,
 )
 from app.services.investments import sync_daily
+
+# The built frontend, present only in the Docker image.
+STATIC_DIR = BACKEND_DIR / "static"
 
 
 def create_app(engine: AsyncEngine | None = None) -> FastAPI:
@@ -53,6 +57,14 @@ def create_app(engine: AsyncEngine | None = None) -> FastAPI:
     @app.exception_handler(AppError)
     async def app_error_handler(_request: Request, error: AppError) -> JSONResponse:
         return JSONResponse({"detail": error.detail}, error.status_code)
+
+    @app.get("/health")
+    async def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    # Last, so that it never hides the API.
+    if STATIC_DIR.is_dir():
+        app.mount("/", StaticFiles(directory=STATIC_DIR, html=True))
 
     return app
 

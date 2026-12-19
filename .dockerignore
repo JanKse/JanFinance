@@ -1,0 +1,18 @@
+# Only the files the Dockerfile copies are sent to Docker.
+*
+!backend/pyproject.toml
+!backend/uv.lock
+!backend/alembic.ini
+!backend/alembic
+!backend/app
+!frontend
+
+# Never personal data or tokens, wherever they are.
+**/.env
+**/.env.*
+**/*.db
+**/*.db-*
+
+**/__pycache__
+**/node_modules
+**/dist

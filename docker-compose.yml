@@ -1,0 +1,24 @@
+services:
+  app:
+    build: .
+    image: janfinance
+    container_name: janfinance
+    restart: unless-stopped
+    ports:
+      # Only this computer can connect, the app has no login.
+      - "127.0.0.1:${JANFINANCE_PORT:-8020}:8010"
+    environment:
+      # Due dates and months follow the local date.
+      TZ: Europe/Bratislava
+    env_file:
+      # IBKR token, the file is optional and never committed.
+      - path: backend/.env
+        required: false
+    volumes:
+      - data:/data
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  data:
+    name: janfinance-data
