@@ -7,8 +7,16 @@ import { mutate, useData, type Investments as Data, type Performance, type Portf
 import { fmtDate, fmtDay } from '@/lib/date'
 import { money, num } from '@/lib/format'
 
+function Percent({ value }: { value: number | null | undefined }) {
+  if (value === null || value === undefined) return 'neznámy'
+  return (
+    <span className={value > 0 ? 'text-green-700 dark:text-green-400' : value < 0 ? 'text-destructive' : undefined}>
+      {value > 0 && '+'}{num(value, 2)} %
+    </span>
+  )
+}
+
 function PerformanceView({ performance: r, currency }: { performance: Performance; currency: string }) {
-  const percent = r.return_percent
   return (
     <Section title={`Vklady a výnos od ${fmtDate(r.since)}`}>
       <Stats
@@ -16,16 +24,18 @@ function PerformanceView({ performance: r, currency }: { performance: Performanc
           ['Vklady', money(r.deposited, currency)],
           ['Výbery', money(r.withdrawn, currency)],
           [r.gain < 0 ? 'Strata bez vkladov' : 'Zisk bez vkladov', <Profit cents={r.gain} currency={currency} />],
-          [
-            'Výnos za obdobie',
-            percent === null ? 'neznámy' : (
-              <span className={percent > 0 ? 'text-green-700 dark:text-green-400' : percent < 0 ? 'text-destructive' : undefined}>
-                {percent > 0 && '+'}{num(percent, 2)} %
-              </span>
-            ),
-          ],
         ]}
       />
+      <Stats
+        items={[
+          ['Výnos tvojich peňazí', <Percent value={r.return_percent} />],
+          ['Časovo vážený výnos', <Percent value={r.time_weighted_percent} />],
+        ]}
+      />
+      <p className="text-muted-foreground">
+        Výnos tvojich peňazí zohľadňuje, kedy prišli vklady a výbery. Časovo vážený výnos vklady ignoruje, preto sa dá porovnať s indexom.
+        Oba sú za celé uvedené obdobie, nie ročné, a staršie vklady v nich nie sú.
+      </p>
       {r.deposits.length === 0 ? <Empty>V tomto období nie sú žiadne vklady ani výbery.</Empty> : (
         <Rows>
           {r.deposits.toReversed().map((d, i) => (
@@ -36,7 +46,6 @@ function PerformanceView({ performance: r, currency }: { performance: Performanc
           ))}
         </Rows>
       )}
-      <p className="text-muted-foreground">Výnos je za celé uvedené obdobie, nie ročný. Staršie vklady v ňom nie sú.</p>
     </Section>
   )
 }

@@ -168,8 +168,10 @@ export interface Performance {
   deposited: number
   withdrawn: number
   gain: number
-  /** For the whole period, not annual. */
+  /** Return of the user's money, deposits count from their day. For the whole period, not annual. */
   return_percent: number | null
+  /** Ignores deposits, comparable with an index. For the whole period. Missing in older backends. */
+  time_weighted_percent?: number | null
   /** Oldest first, withdrawals are negative. */
   deposits: { date: string; currency: string; amount: number; amount_base: number }[]
 }
