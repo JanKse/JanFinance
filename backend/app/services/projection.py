@@ -1,6 +1,7 @@
 """Monthly balance projection starting today, at today's exchange rate.
 
-The pessimistic scenario differs only in the income. Investments are not included."""
+The pessimistic scenario differs only in the income. Investments keep
+today's value, their growth is not estimated."""
 
 from datetime import date as Date
 
@@ -13,6 +14,7 @@ from app.schemas.projection import ProjectionPoint
 from app.services.exchange_rates import Converter
 from app.services.income import estimate_income, pessimistic_income
 from app.services.interest import savings_step
+from app.services.investments import portfolio_eur
 
 
 async def project(
@@ -49,8 +51,10 @@ async def project(
         return result
 
     def total(balances: dict[int, int]) -> int:
-        return sum(converter.to_eur(v, accounts[id].currency) for id, v in balances.items())
+        in_accounts = sum(converter.to_eur(v, accounts[id].currency) for id, v in balances.items())
+        return in_accounts + (investments or 0)
 
+    investments = await portfolio_eur(session)
     expected = simulate(estimate.amount)
     minimum = pessimistic_income(plan, estimate)
     pessimistic = None if minimum is None else simulate(minimum)
@@ -59,6 +63,7 @@ async def project(
             date=add_months(today, month),
             total_eur=total(point),
             pessimistic_total_eur=None if pessimistic is None else total(pessimistic[month]),
+            investments_eur=investments,
             balances=point,
         )
         for month, point in enumerate(expected)

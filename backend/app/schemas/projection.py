@@ -44,8 +44,11 @@ class PlanOut(PlanBody):
 
 class ProjectionPoint(BaseModel):
     date: Date
-    total_eur: int
+    total_eur: int = Field(description="All accounts and investments")
     pessimistic_total_eur: int | None = Field(
         description="With the minimum income, null if it is not set"
+    )
+    investments_eur: int | None = Field(
+        description="Today's value in every month, null without IBKR data"
     )
     balances: dict[int, int] = Field(description="Balances by account id, in the account currency")

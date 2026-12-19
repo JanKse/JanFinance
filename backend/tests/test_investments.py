@@ -127,6 +127,15 @@ def test_download_and_overview(api, add_account, ibkr):
     assert (overview["investments_eur"], overview["total_eur"]) == (1000_00, 1100_00)
     assert overview["rate"] is None
 
+    # The projection starts from the same total and keeps the value of investments.
+    main = overview["accounts"][0]["id"]
+    plan = {"main_account_id": main, "monthly_income": 50_00, "monthly_expenses": 0}
+    api.put("/api/plan", json={**plan, "minimum_income": 0})
+    points = api.get("/api/projection", params={"months": 1}).json()
+    assert [p["total_eur"] for p in points] == [1100_00, 1150_00]
+    assert [p["pessimistic_total_eur"] for p in points] == [1100_00, 1100_00]
+    assert [p["investments_eur"] for p in points] == [1000_00, 1000_00]
+
 
 def test_summary_rows_replace_lots_and_old_positions(api, ibkr):
     ibkr(STARTED, statement(positions=LOTS))
