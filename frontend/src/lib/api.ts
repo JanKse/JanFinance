@@ -31,8 +31,10 @@ export interface Transaction {
   note: string
 }
 
+/** A monthly recurring payment or income. */
 export interface Subscription {
   id: number
+  type: 'vydavok' | 'prijem'
   name: string
   amount: number
   next_due: string

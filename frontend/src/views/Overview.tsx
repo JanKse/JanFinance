@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Amount, Empty, Header, Load, Row, Rows, Section, Stats, ViewLink } from '@/components/app'
-import { ConfirmDialog, type Confirming } from '@/components/ConfirmDialog'
+import { ConfirmDialog, recordLabel, type Confirming } from '@/components/ConfirmDialog'
 import { GoalGrid, GoalProgress } from '@/components/GoalProgress'
 import { CashFlowChart, WealthChart } from '@/components/HistoryCharts'
 import { Button } from '@/components/ui/button'
@@ -45,7 +45,7 @@ export function Overview() {
                   ['Príjmy tento mesiac', money(d.month_income_eur)],
                   ['Výdavky tento mesiac', money(d.month_expenses_eur)],
                   ['Z toho auto', money(d.month_car_eur)],
-                  ['Opakované platby mesačne', money(d.subscriptions_eur)],
+                  ['Opakované výdavky mesačne', money(d.subscriptions_eur)],
                 ]}
               />
 
@@ -53,9 +53,9 @@ export function Overview() {
                 <Section title={`Čaká na potvrdenie (${waiting})`}>
                   <Rows>
                     {d.due_subscriptions.map((s) => (
-                      <Row key={`s${s.id}`} title={s.name} detail={`splatné ${fmtDate(s.next_due)}, ${account(s.account_id).name}`}>
-                        <Amount cents={-s.amount} currency={account(s.account_id).currency} />
-                        <Button size="sm" onClick={() => setConfirming({ subscription: s })} aria-label={`Zapísať platbu ${s.name}`}>Zapísať</Button>
+                      <Row key={`s${s.id}`} title={s.name} detail={`${s.type === 'prijem' ? 'očakávané' : 'splatné'} ${fmtDate(s.next_due)}, ${account(s.account_id).name}`}>
+                        <Amount cents={s.type === 'prijem' ? s.amount : -s.amount} currency={account(s.account_id).currency} />
+                        <Button size="sm" onClick={() => setConfirming({ subscription: s })} aria-label={`${recordLabel(s)} ${s.name}`}>Zapísať</Button>
                       </Row>
                     ))}
                     {d.pending_interest.map((i) => (

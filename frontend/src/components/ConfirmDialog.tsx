@@ -6,22 +6,25 @@ import { money, moneyInput } from '@/lib/format'
 
 export type Confirming = { subscription: Subscription } | { interest: PendingInterest }
 
-/** Confirms a payment or interest. The amount can be corrected to match the bank. */
+export const recordLabel = (s: Subscription) => (s.type === 'prijem' ? 'Zapísať príjem' : 'Zapísať platbu')
+
+/** Confirms a recurring payment, recurring income or interest. The amount can be corrected to match the bank. */
 export function ConfirmDialog({ item, account, onClose }: { item: Confirming; account: Account; onClose: () => void }) {
   if ('subscription' in item) {
     const s = item.subscription
+    const income = s.type === 'prijem'
     return (
       <FormDialog
-        title={`Zapísať platbu: ${s.name}`}
-        submit="Zapísať platbu"
+        title={`${recordLabel(s)}: ${s.name}`}
+        submit={recordLabel(s)}
         onClose={onClose}
         onSave={(v) => mutate('POST', `/subscriptions/${s.id}/pay`, { amount: v.money('amount', 'Suma'), date: v.date('date') })}
       >
-        <p className="text-muted-foreground">Z účtu {account.name}, splatné {fmtDate(s.next_due)}.</p>
-        <FormField label={`Suma (${account.currency})`} hint="Ak banka strhla inú sumu, oprav ju.">
+        <p className="text-muted-foreground">{income ? 'Na účet' : 'Z účtu'} {account.name}, {income ? 'očakávané' : 'splatné'} {fmtDate(s.next_due)}.</p>
+        <FormField label={`Suma (${account.currency})`} hint={income ? 'Ak prišla iná suma, oprav ju.' : 'Ak banka strhla inú sumu, oprav ju.'}>
           <Input name="amount" inputMode="decimal" required defaultValue={moneyInput(s.amount)} />
         </FormField>
-        <FormField label="Dátum platby">
+        <FormField label={income ? 'Dátum príjmu' : 'Dátum platby'}>
           <Input name="date" type="date" required defaultValue={s.next_due} />
         </FormField>
       </FormDialog>
