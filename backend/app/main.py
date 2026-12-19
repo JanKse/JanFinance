@@ -11,6 +11,7 @@ from app.routers import (
     accounts,
     cars,
     goals,
+    history,
     interest,
     investments,
     overview,
@@ -47,6 +48,7 @@ def create_app(engine: AsyncEngine | None = None) -> FastAPI:
     app.include_router(projection.router)
     app.include_router(investments.router)
     app.include_router(overview.router)
+    app.include_router(history.router)
 
     @app.exception_handler(AppError)
     async def app_error_handler(_request: Request, error: AppError) -> JSONResponse:

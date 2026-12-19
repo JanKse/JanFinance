@@ -9,11 +9,11 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.dates import month_end
-from app.errors import ConflictError, found
+from app.dates import add_months, month_end
+from app.errors import ConflictError, InvalidError, found
 from app.models import Account, AccountKind, InterestPosting, Transaction, TransactionType
 from app.repositories import AccountRepository, InterestRepository, TransactionRepository
-from app.schemas.interest import InterestIn, InterestOut
+from app.schemas.interest import InterestIn, InterestMonth, InterestOut
 from app.schemas.transaction import TransactionIn
 from app.services.transactions import add_transaction
 
@@ -55,10 +55,41 @@ async def pending_interest(
     return result
 
 
+def monthly_interest(balance: int, account: Account) -> tuple[int, int, int]:
+    """Average monthly interest: gross, tax and net."""
+    gross = max(balance, 0) * Decimal(str(account.rate)) / 100 / 12
+    return after_tax(gross, account.tax_rate)
+
+
 def savings_step(balance: int, account: Account) -> int:
     """Balance a month later: average monthly interest after tax plus the planned deposit."""
-    gross = max(balance, 0) * Decimal(str(account.rate)) / 100 / 12
-    return balance + after_tax(gross, account.tax_rate)[2] + account.monthly_deposit
+    return balance + monthly_interest(balance, account)[2] + account.monthly_deposit
+
+
+async def project_interest(
+    session: AsyncSession, account: Account, months: int, today: Date
+) -> list[InterestMonth]:
+    """The same steps as in the overall projection, starting with the current month."""
+    if account.kind != AccountKind.sporiaci:
+        raise InvalidError("Úroky sa dajú odhadnúť iba pre sporiaci účet.")
+    if account.rate == 0 and account.monthly_deposit == 0:
+        return []
+    balance = await AccountRepository(session).balance(account, today)
+    result = []
+    for count in range(months):
+        gross, tax, net = monthly_interest(balance, account)
+        balance = savings_step(balance, account)
+        result.append(
+            InterestMonth(
+                month=add_months(today.replace(day=1), count),
+                deposit=account.monthly_deposit,
+                gross=gross,
+                tax=tax,
+                net=net,
+                balance=balance,
+            )
+        )
+    return result
 
 
 async def credit_interest(session: AsyncSession, id: int, body: InterestIn) -> Transaction:

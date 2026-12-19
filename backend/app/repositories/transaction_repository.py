@@ -56,3 +56,20 @@ class TransactionRepository(Repository[Transaction]):
         if car_only:
             query = query.join(CarCost, CarCost.transaction_id == Transaction.id)
         return {account_id: total for account_id, total in await self.session.execute(query)}
+
+    async def monthly_totals(
+        self, type: TransactionType, since: date, until: date, *, car_only: bool = False
+    ) -> dict[date, dict[int, int]]:
+        """Like totals, for every month (its first day) with any transaction."""
+        month = func.strftime("%Y-%m-01", Transaction.date)
+        query = (
+            select(month, Transaction.account_id, func.sum(Transaction.amount))
+            .where(Transaction.type == type, Transaction.date.between(since, until))
+            .group_by(month, Transaction.account_id)
+        )
+        if car_only:
+            query = query.join(CarCost, CarCost.transaction_id == Transaction.id)
+        totals: dict[date, dict[int, int]] = defaultdict(dict)
+        for first_day, account_id, total in await self.session.execute(query):
+            totals[date.fromisoformat(first_day)][account_id] = total
+        return totals

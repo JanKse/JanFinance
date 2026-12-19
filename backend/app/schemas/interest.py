@@ -13,3 +13,14 @@ class InterestOut(BaseModel):
     gross: int
     tax: int
     net: int
+
+
+class InterestMonth(BaseModel):
+    """Amounts in the account currency."""
+
+    month: Date
+    deposit: int
+    gross: int
+    tax: int
+    net: int
+    balance: int = Field(description="Expected balance after the deposit and net interest")

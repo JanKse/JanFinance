@@ -15,14 +15,11 @@ class PortfolioRepository:
         query = select(PortfolioValue).order_by(PortfolioValue.date.desc()).limit(1)
         return await self.session.scalar(query)
 
-    async def history(self, currency: str) -> list[PortfolioValue]:
+    async def history(self) -> list[PortfolioValue]:
         """Oldest first."""
-        query = (
-            select(PortfolioValue)
-            .where(PortfolioValue.currency == currency)
-            .order_by(PortfolioValue.date)
+        return list(
+            await self.session.scalars(select(PortfolioValue).order_by(PortfolioValue.date))
         )
-        return list(await self.session.scalars(query))
 
     async def positions(self) -> list[PortfolioPosition]:
         query = select(PortfolioPosition).order_by(PortfolioPosition.symbol, PortfolioPosition.id)

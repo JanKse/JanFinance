@@ -178,7 +178,11 @@ async def build_portfolio(session: AsyncSession) -> Portfolio | None:
             )
             for row in await repository.positions()
         ],
-        history=[PortfolioPoint.model_validate(value) for value in await repository.history(base)],
+        history=[
+            PortfolioPoint.model_validate(value)
+            for value in await repository.history()
+            if value.currency == base
+        ],
     )
 
 
