@@ -70,6 +70,8 @@ export interface Goal {
   percent: number
   reached_on: string | null
   on_track: boolean | null
+  /** Null without a minimum income in the plan, or when it takes over 50 years. */
+  pessimistic_reached_on: string | null
 }
 
 export interface Rate {
@@ -101,15 +103,32 @@ export interface Overview {
   goals: Goal[]
 }
 
+export type IncomeMethod = 'priemer' | 'median'
+
 export interface Plan {
   main_account_id: number
+  /** Only a fallback until a finished month has recorded income. */
   monthly_income: number
   monthly_expenses: number
+  income_method: IncomeMethod
+  income_months: number
+  /** Turns on the pessimistic scenario. */
+  minimum_income: number | null
+  income: {
+    /** Monthly income the projection uses. */
+    amount: number
+    average: number | null
+    median: number | null
+    months: { month: string; amount: number }[]
+  }
 }
 
 export interface ProjectionPoint {
   date: string
   total_eur: number
+  /** Null without a minimum income in the plan. */
+  pessimistic_total_eur: number | null
+  /** Average scenario only. */
   balances: Record<string, number>
 }
 

@@ -1,8 +1,7 @@
-import { Grid, MonthLabel, svgClass, Tooltip } from '@/components/ChartFrame'
+import { Grid, Legend, MonthLabel, svgClass, Tooltip, TooltipValue } from '@/components/ChartFrame'
 import { HEIGHT, labelEvery, PAD, scaleY, useActive, useWidth } from '@/lib/chart'
 import { fmtMonth } from '@/lib/date'
 import { money } from '@/lib/format'
-import { cn } from '@/lib/utils'
 
 export interface Series {
   name: string
@@ -11,7 +10,6 @@ export interface Series {
 }
 
 const FILL = ['fill-chart-1', 'fill-chart-2']
-const SWATCH = ['bg-chart-1', 'bg-chart-2']
 const GAP = 2
 
 /** Monthly amounts side by side, at most two series. */
@@ -27,16 +25,7 @@ export function BarChart({ months, series, label, currency }: { months: string[]
 
   return (
     <div className="grid min-w-0 gap-3">
-      {series.length > 1 && (
-        <ul className="flex flex-wrap gap-4">
-          {series.map((s, i) => (
-            <li key={s.name} className="flex items-center gap-1.5">
-              <span className={cn('size-3 rounded-sm', SWATCH[i])} aria-hidden />
-              {s.name}
-            </li>
-          ))}
-        </ul>
-      )}
+      {series.length > 1 && <Legend names={series.map((s) => s.name)} />}
       <div className="relative min-w-0" ref={box}>
         <svg
           className={svgClass}
@@ -76,12 +65,7 @@ export function BarChart({ months, series, label, currency }: { months: string[]
         {shown !== null && (
           <Tooltip x={center(shown)} width={width}>
             <span className="text-muted-foreground">{fmtMonth(months[shown])}</span>
-            {series.map((s, i) => (
-              <span key={s.name} className="flex items-center gap-1.5">
-                <span className={cn('size-2 rounded-xs', SWATCH[i])} aria-hidden />
-                {s.name} <strong className="ml-auto">{money(s.values[shown], currency)}</strong>
-              </span>
-            ))}
+            {series.map((s, i) => <TooltipValue key={s.name} index={i} name={s.name} value={money(s.values[shown], currency)} />)}
           </Tooltip>
         )}
       </div>

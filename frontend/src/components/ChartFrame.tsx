@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { HEIGHT, PAD } from '@/lib/chart'
 import { moneyRound } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
 export const svgClass =
   'block max-w-full touch-pan-y rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&_text]:fill-muted-foreground [&_text]:text-xs'
@@ -15,6 +16,26 @@ export const Grid = ({ marks, y, width, currency }: { marks: number[]; y: (v: nu
 
 export const MonthLabel = ({ x, children }: { x: number; children: ReactNode }) => (
   <text x={x} y={HEIGHT - 8} textAnchor="middle">{children}</text>
+)
+
+const SWATCH = ['bg-chart-1', 'bg-chart-2']
+
+export const Swatch = ({ index }: { index: number }) => <span className={cn('size-3 shrink-0 rounded-sm', SWATCH[index])} aria-hidden />
+
+export const Legend = ({ names }: { names: string[] }) => (
+  <ul className="flex flex-wrap gap-4">
+    {names.map((name, i) => (
+      <li key={name} className="flex items-center gap-1.5"><Swatch index={i} />{name}</li>
+    ))}
+  </ul>
+)
+
+/** Name and value of one series inside a tooltip. */
+export const TooltipValue = ({ index, name, value }: { index: number; name: string; value: string }) => (
+  <span className="flex items-center gap-1.5">
+    <Swatch index={index} />
+    {name} <strong className="ml-auto">{value}</strong>
+  </span>
 )
 
 /** Sits beside the active point and flips sides past the middle. */
