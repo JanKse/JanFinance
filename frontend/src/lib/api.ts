@@ -86,7 +86,10 @@ export interface PendingInterest {
 }
 
 export interface Overview {
+  /** Accounts and investments. */
   total_eur: number
+  /** Null until IBKR data is downloaded. */
+  investments_eur: number | null
   rate: Rate | null
   accounts: (Account & { balance_eur: number })[]
   month_income_eur: number
@@ -108,6 +111,61 @@ export interface ProjectionPoint {
   date: string
   total_eur: number
   balances: Record<string, number>
+}
+
+export interface HistoryPoint {
+  month: string
+  /** Month end, or today for the current month. */
+  date: string
+  total_eur: number
+  /** Account currency, accounts opened later are left out. */
+  balances: Record<string, number>
+  investments_eur: number | null
+  income_eur: number
+  expenses_eur: number
+  car_eur: number
+}
+
+export interface Position {
+  symbol: string
+  description: string
+  isin: string | null
+  currency: string
+  quantity: number
+  /** In whole currency units, unlike the other amounts. */
+  price: number
+  value_eur: number
+  unrealized_pnl_eur: number | null
+}
+
+export interface Portfolio {
+  date: string
+  /** Base currency of the IBKR account. */
+  currency: string
+  total: number
+  total_eur: number
+  cash_eur: number
+  rate: { date: string; currency: string; per_eur: number } | null
+  positions: Position[]
+  /** Daily totals in the base currency, oldest first. */
+  history: { date: string; total: number }[]
+}
+
+export interface Investments {
+  configured: boolean
+  updated_at: string | null
+  error: string | null
+  portfolio: Portfolio | null
+}
+
+export interface InterestMonth {
+  month: string
+  deposit: number
+  gross: number
+  tax: number
+  net: number
+  /** Expected balance at the end of the month. */
+  balance: number
 }
 
 export const KIND_LABEL: Record<AccountKind, string> = {

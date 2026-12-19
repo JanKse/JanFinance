@@ -1,7 +1,9 @@
 import { useSyncExternalStore } from 'react'
 import { cn } from '@/lib/utils'
+import { AccountDetail } from '@/views/AccountDetail'
 import { Accounts } from '@/views/Accounts'
 import { Cars } from '@/views/Cars'
+import { History } from '@/views/History'
 import { Goals } from '@/views/Goals'
 import { Overview } from '@/views/Overview'
 import { Projection } from '@/views/Projection'
@@ -10,6 +12,7 @@ import { Transactions } from '@/views/Transactions'
 
 const VIEWS = [
   ['prehlad', 'Prehľad', Overview],
+  ['vyvoj', 'Vývoj', History],
   ['ucty', 'Účty', Accounts],
   ['transakcie', 'Transakcie', Transactions],
   ['platby', 'Opakované platby', Subscriptions],
@@ -25,7 +28,9 @@ const onHash = (listener: () => void) => {
 
 export function App() {
   const hash = useSyncExternalStore(onHash, () => location.hash.slice(1))
-  const [active, , View] = VIEWS.find(([id]) => id === hash) ?? VIEWS[0]
+  // "ucty/3" opens the detail of account 3 inside the accounts section.
+  const [view, detail] = hash.split('/')
+  const [active, , View] = VIEWS.find(([id]) => id === view) ?? VIEWS[0]
   return (
     <div className="mx-auto max-w-5xl text-sm md:grid md:grid-cols-[11rem_minmax(0,1fr)]">
       <nav
@@ -46,7 +51,7 @@ export function App() {
           </a>
         ))}
       </nav>
-      <main key={active} className="grid min-w-0 content-start gap-6 px-4 pt-5 pb-12 md:px-6 md:pt-8"><View /></main>
+      <main key={hash} className="grid min-w-0 content-start gap-6 px-4 pt-5 pb-12 md:px-6 md:pt-8">{active === 'ucty' && detail ? <AccountDetail id={Number(detail)} /> : <View />}</main>
     </div>
   )
 }

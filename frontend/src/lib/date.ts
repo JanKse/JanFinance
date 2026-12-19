@@ -34,6 +34,11 @@ export const fmtDate = (iso: string) => {
   // Non-breaking spaces keep the date on one line.
   return `${d}.\u00a0${m}.\u00a0${y}`
 }
+/** Day and month for dense daily axes. */
+export const fmtDay = (iso: string) => {
+  const [, m, d] = parts(iso)
+  return `${d}.\u00a0${m}.`
+}
 export const fmtMonth = (iso: string) => {
   const [y, m] = parts(iso)
   return `${m}/${y}`

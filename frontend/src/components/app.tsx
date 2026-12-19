@@ -5,11 +5,11 @@ import { Card } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { mutate, type Account, type Currency, type Loaded } from '@/lib/api'
+import { mutate, type Account, type Loaded } from '@/lib/api'
 import { money, parseMoney, parseNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
-const ErrorAlert = ({ children }: { children: ReactNode }) => (
+export const ErrorAlert = ({ children }: { children: ReactNode }) => (
   <Alert variant="destructive">
     <AlertDescription>{children}</AlertDescription>
   </Alert>
@@ -50,7 +50,7 @@ export const ViewLink = ({ to, children }: { to: string; children: ReactNode }) 
   <a href={`#${to}`} className="text-primary underline underline-offset-4">{children}</a>
 )
 
-export const Amount = ({ cents, currency }: { cents: number; currency?: Currency }) => (
+export const Amount = ({ cents, currency }: { cents: number; currency?: string }) => (
   <span className={cn('whitespace-nowrap tabular-nums', cents < 0 && 'text-destructive')}>{money(cents, currency)}</span>
 )
 
@@ -79,7 +79,7 @@ export const Row = ({ title, detail, faded, children }: RowProps) => (
 )
 
 export const Stats = ({ items }: { items: (readonly [label: string, value: string])[] }) => (
-  <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+  <dl className="grid grid-cols-2 gap-3 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none">
     {items.map(([label, value]) => (
       <Card key={label} size="sm" className="gap-1 px-3">
         <dt className="text-muted-foreground">{label}</dt>

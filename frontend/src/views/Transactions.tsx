@@ -18,9 +18,17 @@ function RateHint({ amount, from }: { amount: string; from: Account }) {
   return <>Podľa kurzu ECB približne {money(converted, czk ? 'CZK' : 'EUR')}.</>
 }
 
-function TransactionForm({ transaction: t, accounts, onClose }: { transaction?: Transaction; accounts: Account[]; onClose: () => void }) {
+interface TransactionFormProps {
+  transaction?: Transaction
+  accounts: Account[]
+  /** Account preselected for a new transaction. */
+  accountId?: number
+  onClose: () => void
+}
+
+export function TransactionForm({ transaction: t, accounts, accountId, onClose }: TransactionFormProps) {
   const [type, setType] = useState<TransactionType>(t?.type ?? 'vydavok')
-  const [from, setFrom] = useState(t?.account_id ?? accounts[0].id)
+  const [from, setFrom] = useState(t?.account_id ?? accountId ?? accounts[0].id)
   const [to, setTo] = useState(t?.to_account_id ?? accounts.find((a) => a.id !== from)?.id)
   const [amount, setAmount] = useState(t ? moneyInput(t.amount) : '')
   const source = accounts.find((a) => a.id === from)!
@@ -77,6 +85,48 @@ function TransactionForm({ transaction: t, accounts, onClose }: { transaction?: 
   )
 }
 
+interface TransactionRowsProps {
+  rows: Transaction[]
+  accounts: Account[]
+  /** Account whose point of view decides the sign of transfers, null for all accounts. */
+  shown: number | null
+  onEdit: (transaction: Transaction) => void
+}
+
+export function TransactionRows({ rows, accounts, shown, onEdit }: TransactionRowsProps) {
+  const account = (id: number) => accounts.find((a) => a.id === id)
+  return (
+    <Rows>
+      {rows.map((t) => {
+        const source = account(t.account_id)
+        const target = t.to_account_id === null ? undefined : account(t.to_account_id)
+        const incoming = t.type === 'prijem' || (shown !== null && shown === t.to_account_id)
+        const cents = incoming && t.to_amount !== null ? t.to_amount : t.amount
+        const currency = incoming && target ? target.currency : source?.currency
+        return (
+          <Row
+            key={t.id}
+            title={t.note || t.category || TYPE_LABEL[t.type]}
+            detail={
+              <>
+                {fmtDate(t.date)}, {target ? `${source?.name} → ${target.name}` : source?.name}
+                {t.note && t.category && `, ${t.category}`}
+              </>
+            }
+          >
+            {t.type === 'prevod' && shown === null ? (
+              <span className="whitespace-nowrap tabular-nums text-muted-foreground">{money(t.amount, source?.currency)}</span>
+            ) : (
+              <Amount cents={incoming ? cents : -cents} currency={currency} />
+            )}
+            <Button variant="outline" size="sm" onClick={() => onEdit(t)} aria-label={`Upraviť transakciu z ${fmtDate(t.date)}`}>Upraviť</Button>
+          </Row>
+        )
+      })}
+    </Rows>
+  )
+}
+
 export function Transactions() {
   const accounts = useData<Account[]>('/accounts')
   const [filter, setFilter] = useState('')
@@ -91,7 +141,6 @@ export function Transactions() {
       <Load from={accounts}>
         {(all) => {
           if (all.length === 0) return <Empty>Najprv si <ViewLink to="ucty">pridaj účet</ViewLink>.</Empty>
-          const account = (id: number) => all.find((a) => a.id === id)
           const shown = filter ? Number(filter) : null
           return (
             <>
@@ -105,34 +154,7 @@ export function Transactions() {
                 {(rows) =>
                   rows.length === 0 ? <Empty>Zatiaľ žiadne transakcie.</Empty> : (
                     <>
-                      <Rows>
-                        {rows.map((t) => {
-                          const source = account(t.account_id)
-                          const target = t.to_account_id === null ? undefined : account(t.to_account_id)
-                          const incoming = t.type === 'prijem' || (shown !== null && shown === t.to_account_id)
-                          const cents = incoming && t.to_amount !== null ? t.to_amount : t.amount
-                          const currency = incoming && target ? target.currency : source?.currency
-                          return (
-                            <Row
-                              key={t.id}
-                              title={t.note || t.category || TYPE_LABEL[t.type]}
-                              detail={
-                                <>
-                                  {fmtDate(t.date)}, {target ? `${source?.name} → ${target.name}` : source?.name}
-                                  {t.note && t.category && `, ${t.category}`}
-                                </>
-                              }
-                            >
-                              {t.type === 'prevod' && shown === null ? (
-                                <span className="whitespace-nowrap tabular-nums text-muted-foreground">{money(t.amount, source?.currency)}</span>
-                              ) : (
-                                <Amount cents={incoming ? cents : -cents} currency={currency} />
-                              )}
-                              <Button variant="outline" size="sm" onClick={() => setEditing(t)} aria-label={`Upraviť transakciu z ${fmtDate(t.date)}`}>Upraviť</Button>
-                            </Row>
-                          )
-                        })}
-                      </Rows>
+                      <TransactionRows rows={rows} accounts={all} shown={shown} onEdit={setEditing} />
                       {rows.length === limit && limit < 1000 && <Button variant="outline" size="sm" onClick={() => setLimit(limit + PAGE)}>Načítať staršie</Button>}
                     </>
                   )

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { ticks } from './LineChart'
+import { ticks } from './chart'
 
 test('os je okrúhla, obsahuje nulu a pokryje údaje', () => {
   expect(ticks(110000, 208000)).toEqual([0, 100000, 200000, 300000])

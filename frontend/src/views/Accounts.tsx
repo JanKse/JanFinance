@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Amount, Empty, FormDialog, FormField, Header, Load, Pair, Row, Rows } from '@/components/app'
+import { Amount, Empty, FormDialog, FormField, Header, Load, Pair, Row, Rows, ViewLink } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
@@ -9,7 +9,7 @@ import { money, moneyInput, num, numberInput } from '@/lib/format'
 
 const TAX: Record<Currency, string> = { EUR: '19', CZK: '15' }
 
-function AccountForm({ account, onClose }: { account?: Account; onClose: () => void }) {
+export function AccountForm({ account, onClose }: { account?: Account; onClose: () => void }) {
   const [kind, setKind] = useState<AccountKind>(account?.kind ?? 'bezny')
   const [currency, setCurrency] = useState<Currency>(account?.currency ?? 'EUR')
   const savings = kind === 'sporiaci'
@@ -87,7 +87,7 @@ export function Accounts() {
               {rows.map((a) => (
                 <Row
                   key={a.id}
-                  title={a.name}
+                  title={<ViewLink to={`ucty/${a.id}`}>{a.name}</ViewLink>}
                   detail={
                     <>
                       {KIND_LABEL[a.kind]}, {a.currency}

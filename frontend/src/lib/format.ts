@@ -1,7 +1,5 @@
-import type { Currency } from './api'
-
 const formats = new Map<string, Intl.NumberFormat>()
-function format(currency: Currency, digits: number) {
+function format(currency: string, digits: number) {
   const key = currency + digits
   let f = formats.get(key)
   if (!f) {
@@ -18,9 +16,9 @@ function format(currency: Currency, digits: number) {
 }
 
 const noNegativeZero = (n: number) => (n === 0 ? 0 : n)
-export const money = (cents: number, currency: Currency = 'EUR') =>
+export const money = (cents: number, currency: string = 'EUR') =>
   format(currency, 2).format(noNegativeZero(Math.round(cents)) / 100)
-export const moneyRound = (cents: number, currency: Currency = 'EUR') =>
+export const moneyRound = (cents: number, currency: string = 'EUR') =>
   format(currency, 0).format(noNegativeZero(Math.round(cents / 100)))
 export const num = (n: number, digits = 0) => n.toLocaleString('sk-SK', { maximumFractionDigits: digits })
 
