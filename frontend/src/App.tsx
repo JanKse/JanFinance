@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { cn } from '@/lib/utils'
 import { Accounts } from '@/views/Accounts'
+import { Cars } from '@/views/Cars'
 import { Overview } from '@/views/Overview'
 import { Subscriptions } from '@/views/Subscriptions'
 import { Transactions } from '@/views/Transactions'
@@ -10,6 +11,7 @@ const VIEWS = [
   ['ucty', 'Účty', Accounts],
   ['transakcie', 'Transakcie', Transactions],
   ['predplatne', 'Predplatné', Subscriptions],
+  ['auto', 'Auto', Cars],
 ] as const
 
 const onHash = (listener: () => void) => {
