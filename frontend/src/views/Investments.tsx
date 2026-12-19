@@ -51,7 +51,7 @@ function PortfolioView({ portfolio: p }: { portfolio: Portfolio }) {
               <Row
                 key={`${x.symbol}-${x.isin}-${x.currency}`}
                 title={x.symbol}
-                detail={`${x.description}, ${num(x.quantity, 4)} × ${num(x.price, 4)} ${x.currency}`}
+                detail={`${x.description}, množstvo ${num(x.quantity, 4)}, cena ${num(x.price, 4)} ${x.currency}`}
               >
                 <div className="text-right">
                   <Amount cents={x.value_eur} />
