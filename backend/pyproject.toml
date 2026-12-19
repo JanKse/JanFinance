@@ -1,0 +1,23 @@
+[project]
+name = "janfinance-backend"
+version = "0.1.0"
+description = "API na sledovanie osobných financií"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.168.3",
+    "sqlalchemy>=2.1.10",
+    "uvicorn>=0.58.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+]
