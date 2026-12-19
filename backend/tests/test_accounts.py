@@ -45,8 +45,14 @@ def test_invalid_transactions_are_rejected(api, add_account):
 def test_transaction_filters(api, add_account):
     main, other = add_account(), add_account("Hotovosť", "hotovost")
     api.post("/api/transactions", json=transaction(main, date="2026-02-01"))
-    api.post("/api/transactions", json=transaction(main, "prevod", date="2026-03-01", to_account_id=other))
-    get = lambda **p: [t["date"] for t in api.get("/api/transactions", params=p).json()]
+    api.post(
+        "/api/transactions",
+        json=transaction(main, "prevod", date="2026-03-01", to_account_id=other),
+    )
+
+    def get(**params):
+        return [t["date"] for t in api.get("/api/transactions", params=params).json()]
+
     assert get() == ["2026-03-01", "2026-02-01"]
     assert get(account_id=other) == ["2026-03-01"]
     assert get(until="2026-02-28") == ["2026-02-01"]

@@ -29,7 +29,7 @@ class AccountRepository(Repository[Account]):
                 touches(account.id), Transaction.date <= as_of
             )
         )
-        return account.opening + moved
+        return account.opening + (moved or 0)
 
     def first_transaction_date(self, account_id: int) -> date | None:
         return self.session.scalar(select(func.min(Transaction.date)).where(touches(account_id)))

@@ -35,7 +35,8 @@ class ProjectionPoint(BaseModel):
 
 @router.get("/plan")
 def get_plan(session: Db) -> PlanBody | None:
-    return PlanRepository(session).current()
+    plan = PlanRepository(session).current()
+    return PlanBody.model_validate(plan) if plan else None
 
 
 @router.put("/plan")
@@ -45,7 +46,7 @@ def put_plan(body: PlanBody, session: Db) -> PlanBody:
         raise HTTPException(422, "Hlavný účet nemôže byť sporiaci.")
     plan = PlanRepository(session).save(**body.model_dump())
     session.commit()
-    return plan
+    return PlanBody.model_validate(plan)
 
 
 def project(session: Session, plan: Plan, months: int, today: Date) -> list[ProjectionPoint]:

@@ -8,8 +8,12 @@ TODAY = date.today()
 
 def test_goal_progress_and_estimate(api, add_account):
     id = add_account("Dovolenka", "sporiaci", 250_00, monthly_deposit=250_00)
-    body = {"name": "Dovolenka", "target": 1000_00, "account_id": id,
-            "deadline": add_months(TODAY, 3).isoformat()}
+    body = {
+        "name": "Dovolenka",
+        "target": 1000_00,
+        "account_id": id,
+        "deadline": add_months(TODAY, 3).isoformat(),
+    }
     goal = api.post("/api/goals", json=body).json()
     assert (goal["saved"], goal["remaining"], goal["percent"]) == (250_00, 750_00, 25.0)
     assert goal["reached_on"] == add_months(TODAY, 3).isoformat()
@@ -38,8 +42,10 @@ def test_projection(api, add_account):
     assert api.get("/api/projection").status_code == 409
     main = add_account(opening=1000_00)
     savings = add_account("Koruny", "sporiaci", 2500_00, currency="CZK", monthly_deposit=2500_00)
-    api.post("/api/subscriptions", json={"name": "Netflix", "amount": 10_00, "account_id": main,
-                                         "next_due": "2026-12-01"})
+    api.post(
+        "/api/subscriptions",
+        json={"name": "Netflix", "amount": 10_00, "account_id": main, "next_due": "2026-12-01"},
+    )
     plan = {"main_account_id": main, "monthly_income": 2000_00, "monthly_expenses": 1500_00}
     assert api.put("/api/plan", json=plan).json() == plan
     points = api.get("/api/projection", params={"months": 2}).json()
@@ -62,13 +68,19 @@ def test_overview_is_in_euros(api, add_account):
     main = add_account(opening=1000_00)
     czk = add_account("Koruny", opening=2500_00, currency="CZK")
     today = TODAY.isoformat()
-    api.post("/api/transactions", json={"date": today, "type": "prijem", "amount": 500_00,
-                                        "account_id": main})
+    api.post(
+        "/api/transactions",
+        json={"date": today, "type": "prijem", "amount": 500_00, "account_id": main},
+    )
     car = api.post("/api/cars", json={"name": "Octavia"}).json()["id"]
-    api.post(f"/api/cars/{car}/costs", json={"date": today, "amount": 1250_00, "account_id": czk,
-                                             "kind": "tankovanie"})
-    api.post("/api/subscriptions", json={"name": "Netflix", "amount": 250_00, "account_id": czk,
-                                         "next_due": today})
+    api.post(
+        f"/api/cars/{car}/costs",
+        json={"date": today, "amount": 1250_00, "account_id": czk, "kind": "tankovanie"},
+    )
+    api.post(
+        "/api/subscriptions",
+        json={"name": "Netflix", "amount": 250_00, "account_id": czk, "next_due": today},
+    )
     data = api.get("/api/overview").json()
     assert data["rate"]["czk_per_eur"] == 25
     assert [a["balance_eur"] for a in data["accounts"]] == [1500_00, 50_00]

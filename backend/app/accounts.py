@@ -28,7 +28,7 @@ class AccountIn(BaseModel):
     tax_rate: float | None = Field(
         None, ge=0, le=100, description="Tax on interest in %, default by currency"
     )
-    monthly_deposit: int = Field(0, ge=0, description="Planned monthly deposit, savings account only")
+    monthly_deposit: int = Field(0, ge=0, description="Planned deposit, savings account only")
 
     @model_validator(mode="after")
     def check_savings(self):
@@ -84,6 +84,8 @@ def delete_account(id: int, session: Db) -> None:
     accounts.delete(account)
     try:
         session.commit()
-    except IntegrityError:
+    except IntegrityError as error:
         session.rollback()
-        raise HTTPException(409, "Účet sa používa, najprv zmaž alebo presuň naviazané záznamy.")
+        raise HTTPException(
+            409, "Účet sa používa, najprv zmaž alebo presuň naviazané záznamy."
+        ) from error

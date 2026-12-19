@@ -8,7 +8,7 @@ from app.savings import pending_interest
 
 def pending(api, id, today):
     with Session(api.app.state.engine) as session:
-        rows = pending_interest(session, session.get(Account, id), today)
+        rows = pending_interest(session, session.get_one(Account, id), today)
         return [(r.month.month, r.gross, r.tax, r.net) for r in rows]
 
 

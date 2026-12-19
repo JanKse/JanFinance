@@ -85,9 +85,9 @@ def save(session: Session, goal: Goal, body: GoalIn) -> GoalOut:
     try:
         GoalRepository(session).add(goal)
         session.commit()
-    except IntegrityError:
+    except IntegrityError as error:
         session.rollback()
-        raise HTTPException(409, "Tento účet už patrí inému cieľu.")
+        raise HTTPException(409, "Tento účet už patrí inému cieľu.") from error
     return to_out(session, goal)
 
 

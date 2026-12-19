@@ -31,7 +31,7 @@ class InterestOut(BaseModel):
 
 class InterestIn(BaseModel):
     month: Date
-    net: int | None = Field(None, gt=0, description="Amount actually credited, defaults to the suggestion")
+    net: int | None = Field(None, gt=0, description="Credited amount, defaults to the suggestion")
 
 
 def cents(value: Decimal) -> int:
@@ -107,4 +107,4 @@ def post_interest(id: int, body: InterestIn, session: Db) -> TransactionOut:
         InterestPosting(transaction_id=transaction.id, account_id=id, month=month)
     )
     session.commit()
-    return transaction
+    return TransactionOut.model_validate(transaction)

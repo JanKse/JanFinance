@@ -118,4 +118,4 @@ def pay(id: int, body: PaymentIn, session: Db) -> TransactionOut:
     )
     row.next_due = next_date(row.next_due, row.due_day)
     session.commit()
-    return transaction
+    return TransactionOut.model_validate(transaction)

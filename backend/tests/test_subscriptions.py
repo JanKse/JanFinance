@@ -18,8 +18,13 @@ def test_next_date(due, day, expected):
 
 
 def create(api, account_id, **extra):
-    body = {"name": "Netflix", "amount": 9_99, "next_due": "2026-01-31",
-            "account_id": account_id, **extra}
+    body = {
+        "name": "Netflix",
+        "amount": 9_99,
+        "next_due": "2026-01-31",
+        "account_id": account_id,
+        **extra,
+    }
     return api.post("/api/subscriptions", json=body)
 
 

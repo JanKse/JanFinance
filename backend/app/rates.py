@@ -3,7 +3,6 @@
 Only the currency pair is sent out, never amounts or any other data.
 """
 
-import json
 from datetime import date as Date
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated
@@ -11,7 +10,7 @@ from urllib.request import Request as HttpRequest
 from urllib.request import urlopen
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from sqlalchemy.orm import Session
 
 from .db import get_session
@@ -29,14 +28,18 @@ class RateOut(BaseModel):
     czk_per_eur: float
 
 
+class PublishedRate(BaseModel):
+    """One item of the API response."""
+
+    date: Date
+    rate: float = Field(gt=0, allow_inf_nan=False)
+
+
 def fetch() -> tuple[Date, float]:
     request = HttpRequest(URL, headers={"User-Agent": "Mozilla/5.0"})
     with urlopen(request, timeout=5) as response:
-        row = json.load(response)[0]
-    rate = float(row["rate"])
-    if rate <= 0:
-        raise ValueError("Neplatný kurz")
-    return Date.fromisoformat(row["date"]), rate
+        published = TypeAdapter(list[PublishedRate]).validate_json(response.read())[0]
+    return published.date, published.rate
 
 
 def current_rate(session: Session) -> ExchangeRate:
@@ -48,9 +51,11 @@ def current_rate(session: Session) -> ExchangeRate:
         return latest
     try:
         published, rate = fetch()
-    except (OSError, ValueError, LookupError, TypeError):
+    except (OSError, ValueError, LookupError) as error:
         if latest is None:
-            raise HTTPException(503, "Kurz EUR/CZK sa nepodarilo stiahnuť a žiadny nie je uložený.")
+            raise HTTPException(
+                503, "Kurz EUR/CZK sa nepodarilo stiahnuť a žiadny nie je uložený."
+            ) from error
         return latest
     row = rates.save(ExchangeRate(fetched_on=today, date=published, czk_per_eur=rate))
     session.commit()
@@ -79,4 +84,4 @@ class Converter:
 
 @router.get("/eur-czk")
 def get_rate(session: Annotated[Session, Depends(get_session)]) -> RateOut:
-    return current_rate(session)
+    return RateOut.model_validate(current_rate(session))

@@ -1,8 +1,14 @@
 def test_car_cost_is_also_an_expense(api, add_account):
     main = add_account()
     car = api.post("/api/cars", json={"name": "Octavia"}).json()
-    cost = {"date": "2026-02-01", "amount": 60_00, "account_id": main, "kind": "tankovanie",
-            "litres": 40.5, "odometer": 120_000}
+    cost = {
+        "date": "2026-02-01",
+        "amount": 60_00,
+        "account_id": main,
+        "kind": "tankovanie",
+        "litres": 40.5,
+        "odometer": 120_000,
+    }
     created = api.post(f"/api/cars/{car['id']}/costs", json=cost)
     assert created.status_code == 201
     assert api.get("/api/accounts").json()[0]["balance"] == 40_00

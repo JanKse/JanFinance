@@ -16,11 +16,11 @@ Db = Annotated[Session, Depends(get_session)]
 class TransactionIn(BaseModel):
     date: Date
     type: TransactionType
-    amount: int = Field(gt=0, description="Always positive, in minor units, type gives the direction")
+    amount: int = Field(gt=0, description="Always positive, type gives the direction")
     account_id: int
     to_account_id: int | None = None
     to_amount: int | None = Field(
-        None, gt=0, description="Credited amount in the target currency, only for transfers between currencies"
+        None, gt=0, description="Credited amount, only for transfers between currencies"
     )
     category: str = ""
     note: str = ""
@@ -69,16 +69,17 @@ def list_transactions(
     limit: Annotated[int, Query(ge=1, le=1000)] = 200,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[TransactionOut]:
-    return TransactionRepository(session).search(
+    rows = TransactionRepository(session).search(
         account_id=account_id, since=since, until=until, limit=limit, offset=offset
     )
+    return [TransactionOut.model_validate(row) for row in rows]
 
 
 @router.post("", status_code=201)
 def create_transaction(body: TransactionIn, session: Db) -> TransactionOut:
     transaction = add_transaction(session, body)
     session.commit()
-    return transaction
+    return TransactionOut.model_validate(transaction)
 
 
 @router.put("/{id}")
@@ -91,7 +92,7 @@ def update_transaction(id: int, body: TransactionIn, session: Db) -> Transaction
     for name, value in body.model_dump().items():
         setattr(transaction, name, value)
     session.commit()
-    return transaction
+    return TransactionOut.model_validate(transaction)
 
 
 @router.delete("/{id}", status_code=204)

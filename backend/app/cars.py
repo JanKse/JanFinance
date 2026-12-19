@@ -52,14 +52,14 @@ def cost_out(transaction: Transaction, cost: CarCost) -> CarCostOut:
 
 @router.get("")
 def list_cars(session: Db) -> list[CarOut]:
-    return CarRepository(session).all()
+    return [CarOut.model_validate(car) for car in CarRepository(session).all()]
 
 
 @router.post("", status_code=201)
 def create_car(body: CarIn, session: Db) -> CarOut:
     car = CarRepository(session).add(Car(**body.model_dump()))
     session.commit()
-    return car
+    return CarOut.model_validate(car)
 
 
 @router.put("/{id}")
@@ -68,7 +68,7 @@ def update_car(id: int, body: CarIn, session: Db) -> CarOut:
     for name, value in body.model_dump().items():
         setattr(car, name, value)
     session.commit()
-    return car
+    return CarOut.model_validate(car)
 
 
 @router.delete("/{id}", status_code=204)
