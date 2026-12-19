@@ -24,8 +24,13 @@ export function Overview() {
             <>
               <Card>
                 <CardContent>
-                  <div className="text-muted-foreground">Spolu na účtoch</div>
+                  <div className="text-muted-foreground">{d.investments_eur === null ? 'Spolu na účtoch' : 'Účty a investície spolu'}</div>
                   <div className="text-4xl font-semibold tracking-tight wrap-anywhere sm:text-5xl">{money(d.total_eur)}</div>
+                  {d.investments_eur !== null && (
+                    <div className="mt-1 text-muted-foreground">
+                      Z toho <ViewLink to="investicie">investície</ViewLink> {money(d.investments_eur)}
+                    </div>
+                  )}
                   {d.rate && (
                     <div className="mt-1 text-muted-foreground">
                       Koruny sú prepočítané kurzom ECB z {fmtDate(d.rate.date)}: 1 € = {num(d.rate.czk_per_eur, 3)} Kč
@@ -74,7 +79,7 @@ export function Overview() {
               <Section title="Účty">
                 <Rows>
                   {d.accounts.map((a) => (
-                    <Row key={a.id} title={a.name} detail={KIND_LABEL[a.kind]}>
+                    <Row key={a.id} title={<ViewLink to={`ucty/${a.id}`}>{a.name}</ViewLink>} detail={KIND_LABEL[a.kind]}>
                       {a.currency !== 'EUR' && (
                         <span className="whitespace-nowrap text-muted-foreground tabular-nums">{money(a.balance, a.currency)}</span>
                       )}

@@ -4,6 +4,7 @@ import { AccountDetail } from '@/views/AccountDetail'
 import { Accounts } from '@/views/Accounts'
 import { Cars } from '@/views/Cars'
 import { History } from '@/views/History'
+import { Investments } from '@/views/Investments'
 import { Goals } from '@/views/Goals'
 import { Overview } from '@/views/Overview'
 import { Projection } from '@/views/Projection'
@@ -15,6 +16,7 @@ const VIEWS = [
   ['vyvoj', 'Vývoj', History],
   ['ucty', 'Účty', Accounts],
   ['transakcie', 'Transakcie', Transactions],
+  ['investicie', 'Investície', Investments],
   ['platby', 'Opakované platby', Subscriptions],
   ['auto', 'Auto', Cars],
   ['ciele', 'Ciele', Goals],
