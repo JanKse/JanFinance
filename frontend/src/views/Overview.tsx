@@ -2,14 +2,16 @@ import { useState } from 'react'
 import { Amount, Empty, Header, Load, Row, Rows, Section, Stats, ViewLink } from '@/components/app'
 import { ConfirmDialog, type Confirming } from '@/components/ConfirmDialog'
 import { GoalGrid, GoalProgress } from '@/components/GoalProgress'
+import { CashFlowChart, WealthChart } from '@/components/HistoryCharts'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { KIND_LABEL, useData, type Overview as Data } from '@/lib/api'
+import { KIND_LABEL, useData, type HistoryPoint, type Overview as Data } from '@/lib/api'
 import { fmtDate, fmtMonth } from '@/lib/date'
 import { money, num } from '@/lib/format'
 
 export function Overview() {
   const overview = useData<Data>('/overview')
+  const history = useData<HistoryPoint[]>('/history?months=12')
   const [confirming, setConfirming] = useState<Confirming | null>(null)
   return (
     <>
@@ -75,6 +77,20 @@ export function Overview() {
                   </Rows>
                 </Section>
               )}
+
+              <Section title="Vývoj za posledný rok">
+                <Load from={history}>
+                  {(points) =>
+                    points.length > 0 && (
+                      <>
+                        <CashFlowChart points={points} />
+                        <WealthChart points={points} />
+                        <p><ViewLink to="vyvoj">Podrobný vývoj</ViewLink></p>
+                      </>
+                    )
+                  }
+                </Load>
+              </Section>
 
               <Section title="Účty">
                 <Rows>
