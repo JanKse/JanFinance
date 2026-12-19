@@ -243,6 +243,8 @@ def test_return_without_deposits(api, ibkr):
         "gain": 200_00,
         # 400 EUR was there for a half of the period: 200 / (1000 + 200)
         "return_percent": 16.67,
+        # 1200 / 1000 and then 1600 / 1600
+        "time_weighted_percent": 20.0,
         "deposits": [
             {"date": "2026-11-06", "currency": "USD", "amount": 500_00, "amount_base": 400_00},
             {"date": "2026-11-11", "currency": "EUR", "amount": -100_00, "amount_base": -100_00},
@@ -265,8 +267,15 @@ def test_no_deposits_in_the_period(api, ibkr):
     ibkr(STARTED, statement(values, cash=cash()))
     result = api.post("/api/investments/refresh").json()["portfolio"]["performance"]
     assert (result["deposited"], result["gain"], result["return_percent"]) == (0, 100_00, 10.0)
+    assert result["time_weighted_percent"] == 10.0
 
     values = value("20261101", 0) + value("20261111", 0)
     ibkr(STARTED, statement(values, cash=cash()))
     result = api.post("/api/investments/refresh").json()["portfolio"]["performance"]
-    assert result["return_percent"] is None
+    assert (result["return_percent"], result["time_weighted_percent"]) == (None, None)
+
+    # The account starts empty, the first deposit is not a return.
+    values = value("20261101", 0) + value("20261105", 1000) + value("20261111", 1100)
+    ibkr(STARTED, statement(values, cash=cash(deposit("20261103", "1000"))))
+    result = api.post("/api/investments/refresh").json()["portfolio"]["performance"]
+    assert (result["gain"], result["time_weighted_percent"]) == (100_00, 10.0)

@@ -54,6 +54,10 @@ class Performance(BaseModel):
         description="For the whole period, not per year. Every deposit counts from its day "
         "(modified Dietz method). Null if it cannot be calculated"
     )
+    time_weighted_percent: float | None = Field(
+        description="For the whole period, regardless of the size and timing of deposits. "
+        "Comparable with an index. Null if it cannot be calculated"
+    )
     deposits: list[DepositOut] = Field(description="Oldest first")
 
 

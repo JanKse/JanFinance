@@ -5,6 +5,7 @@ import logging
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
+from itertools import pairwise
 
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
@@ -173,6 +174,19 @@ async def portfolio_eur(session: AsyncSession) -> int | None:
     return converter.to_eur(latest.total, latest.currency)
 
 
+def time_weighted(history: list[PortfolioValue], deposits: list[PortfolioDeposit]) -> float | None:
+    """Chained daily returns. A deposit counts at the end of its day."""
+    factor = 1.0
+    for before, after in pairwise(history):
+        if before.total < 0:
+            return None
+        if before.total == 0:
+            continue  # nothing was invested that day
+        moved = sum(row.amount_base for row in deposits if before.date < row.date <= after.date)
+        factor *= (after.total - moved) / before.total
+    return round((factor - 1) * 100, 2) if any(value.total for value in history[:-1]) else None
+
+
 def performance(
     history: list[PortfolioValue], deposits: list[PortfolioDeposit]
 ) -> Performance | None:
@@ -193,6 +207,7 @@ def performance(
         withdrawn=-sum(row.amount_base for row in deposits if row.amount_base < 0),
         gain=gain,
         return_percent=round(gain / invested * 100, 2) if invested > 0 else None,
+        time_weighted_percent=time_weighted(history, deposits),
         deposits=[DepositOut.model_validate(row) for row in deposits],
     )
 
