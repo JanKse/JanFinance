@@ -7,6 +7,7 @@ from . import (
     accounts,
     cars,
     rates,
+    savings,
     subscriptions,
     transactions,
 )
@@ -29,6 +30,7 @@ def create_app(engine: Engine | None = None) -> FastAPI:
     app.include_router(subscriptions.router)
     app.include_router(cars.router)
     app.include_router(rates.router)
+    app.include_router(savings.router)
     return app
 
 
