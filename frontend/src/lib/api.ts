@@ -161,6 +161,19 @@ export interface Position {
   unrealized_pnl_eur: number | null
 }
 
+/** Result without the effect of deposits. Totals are in the base currency. */
+export interface Performance {
+  /** Start of the period, at most a year ago. */
+  since: string
+  deposited: number
+  withdrawn: number
+  gain: number
+  /** For the whole period, not annual. */
+  return_percent: number | null
+  /** Oldest first, withdrawals are negative. */
+  deposits: { date: string; currency: string; amount: number; amount_base: number }[]
+}
+
 export interface Portfolio {
   date: string
   /** Base currency of the IBKR account. */
@@ -172,6 +185,8 @@ export interface Portfolio {
   positions: Position[]
   /** Daily totals in the base currency, oldest first. */
   history: { date: string; total: number }[]
+  /** Null when the IBKR report has no Cash Transactions section. */
+  performance: Performance | null
 }
 
 export interface Investments {

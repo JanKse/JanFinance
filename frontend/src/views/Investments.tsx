@@ -3,9 +3,43 @@ import { Amount, Empty, ErrorAlert, Header, Load, Profit, Row, Rows, Section, St
 import { LineChart } from '@/components/LineChart'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { mutate, useData, type Investments as Data, type Portfolio } from '@/lib/api'
+import { mutate, useData, type Investments as Data, type Performance, type Portfolio } from '@/lib/api'
 import { fmtDate, fmtDay } from '@/lib/date'
 import { money, num } from '@/lib/format'
+
+function PerformanceView({ performance: r, currency }: { performance: Performance; currency: string }) {
+  const percent = r.return_percent
+  return (
+    <Section title={`Vklady a výnos od ${fmtDate(r.since)}`}>
+      <Stats
+        items={[
+          ['Vklady', money(r.deposited, currency)],
+          ['Výbery', money(r.withdrawn, currency)],
+          [r.gain < 0 ? 'Strata bez vkladov' : 'Zisk bez vkladov', <Profit cents={r.gain} currency={currency} />],
+          [
+            'Výnos za obdobie',
+            percent === null ? 'neznámy' : (
+              <span className={percent > 0 ? 'text-green-700 dark:text-green-400' : percent < 0 ? 'text-destructive' : undefined}>
+                {percent > 0 && '+'}{num(percent, 2)} %
+              </span>
+            ),
+          ],
+        ]}
+      />
+      {r.deposits.length === 0 ? <Empty>V tomto období nie sú žiadne vklady ani výbery.</Empty> : (
+        <Rows>
+          {r.deposits.toReversed().map((d, i) => (
+            <Row key={i} title={d.amount < 0 ? 'Výber' : 'Vklad'} detail={fmtDate(d.date)}>
+              {d.currency !== currency && <span className="text-muted-foreground tabular-nums">{money(d.amount, d.currency)}</span>}
+              <Amount cents={d.amount_base} currency={currency} />
+            </Row>
+          ))}
+        </Rows>
+      )}
+      <p className="text-muted-foreground">Výnos je za celé uvedené obdobie, nie ročný. Staršie vklady v ňom nie sú.</p>
+    </Section>
+  )
+}
 
 function PortfolioView({ portfolio: p }: { portfolio: Portfolio }) {
   // Positions without a known cost have no profit, so the sum covers only the rest.
@@ -43,6 +77,11 @@ function PortfolioView({ portfolio: p }: { portfolio: Portfolio }) {
             />
           </CardContent>
         </Card>
+      )}
+      {p.performance ? <PerformanceView performance={p.performance} currency={p.currency} /> : (
+        <p className="text-muted-foreground">
+          Vklady a výnos sa ukážu, keď do Flex Query v IBKR pridáš sekciu Cash Transactions s Deposits & Withdrawals a portfólio znova stiahneš.
+        </p>
       )}
       <Section title="Pozície">
         {p.positions.length === 0 ? <Empty>V portfóliu nie sú žiadne pozície.</Empty> : (

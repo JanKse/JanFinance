@@ -55,8 +55,8 @@ export const Amount = ({ cents, currency }: { cents: number; currency?: string }
 )
 
 /** Profit in green with a plus sign, loss in red. */
-export const Profit = ({ cents }: { cents: number }) => (
-  <span className={cn('whitespace-nowrap', cents > 0 && 'text-green-700 dark:text-green-400')}>{cents > 0 && '+'}<Amount cents={cents} /></span>
+export const Profit = ({ cents, currency }: { cents: number; currency?: string }) => (
+  <span className={cn('whitespace-nowrap', cents > 0 && 'text-green-700 dark:text-green-400')}>{cents > 0 && '+'}<Amount cents={cents} currency={currency} /></span>
 )
 
 export const Rows = ({ children }: { children: ReactNode }) => (
