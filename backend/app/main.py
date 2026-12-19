@@ -6,6 +6,7 @@ from sqlalchemy import Engine
 from . import (
     accounts,
     rates,
+    subscriptions,
     transactions,
 )
 from .db import Base, make_engine
@@ -24,6 +25,7 @@ def create_app(engine: Engine | None = None) -> FastAPI:
     app.state.engine = engine
     app.include_router(accounts.router)
     app.include_router(transactions.router)
+    app.include_router(subscriptions.router)
     app.include_router(rates.router)
     return app
 
