@@ -1,7 +1,7 @@
 from datetime import date as Date
 
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dates import add_months
 from app.errors import ConflictError, InvalidError, found
@@ -21,11 +21,11 @@ def reached_on(saved: int, target: int, account: Account, today: Date) -> Date |
     return None
 
 
-def goal_out(session: Session, goal: Goal) -> GoalOut:
+async def goal_out(session: AsyncSession, goal: Goal) -> GoalOut:
     today = Date.today()
     accounts = AccountRepository(session)
-    account = found(accounts.get(goal.account_id), "Účet neexistuje.")
-    saved = accounts.balance(account, today)
+    account = found(await accounts.get(goal.account_id), "Účet neexistuje.")
+    saved = await accounts.balance(account, today)
     reached = reached_on(saved, goal.target, account, today)
     on_track = None
     if goal.deadline is not None:
@@ -45,20 +45,20 @@ def goal_out(session: Session, goal: Goal) -> GoalOut:
     )
 
 
-def all_goals(session: Session) -> list[GoalOut]:
-    return [goal_out(session, goal) for goal in GoalRepository(session).all()]
+async def all_goals(session: AsyncSession) -> list[GoalOut]:
+    return [await goal_out(session, goal) for goal in await GoalRepository(session).all()]
 
 
-def save_goal(session: Session, goal: Goal, body: GoalIn) -> GoalOut:
-    account = found(AccountRepository(session).get(body.account_id), "Účet neexistuje.")
+async def save_goal(session: AsyncSession, goal: Goal, body: GoalIn) -> GoalOut:
+    account = found(await AccountRepository(session).get(body.account_id), "Účet neexistuje.")
     if account.kind != AccountKind.sporiaci:
         raise InvalidError("Cieľ potrebuje sporiaci účet.")
     for name, value in body.model_dump().items():
         setattr(goal, name, value)
     try:
-        GoalRepository(session).add(goal)
-        session.commit()
+        await GoalRepository(session).add(goal)
+        await session.commit()
     except IntegrityError as error:
-        session.rollback()
+        await session.rollback()
         raise ConflictError("Tento účet už patrí inému cieľu.") from error
-    return goal_out(session, goal)
+    return await goal_out(session, goal)

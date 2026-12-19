@@ -8,5 +8,5 @@ router = APIRouter(prefix="/api/rates", tags=["rates"])
 
 
 @router.get("/eur-czk")
-def get_rate(session: SessionDep) -> RateOut:
-    return RateOut.model_validate(current_rate(session))
+async def get_rate(session: SessionDep) -> RateOut:
+    return RateOut.model_validate(await current_rate(session))

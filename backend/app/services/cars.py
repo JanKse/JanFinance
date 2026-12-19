@@ -1,4 +1,4 @@
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import found
 from app.models import CarCost, Transaction, TransactionType
@@ -21,9 +21,9 @@ def cost_out(transaction: Transaction, cost: CarCost) -> CarCostOut:
     )
 
 
-def add_car_cost(session: Session, id: int, body: CarCostIn) -> CarCostOut:
-    found(CarRepository(session).get(id), "Auto neexistuje.")
-    transaction = add_transaction(
+async def add_car_cost(session: AsyncSession, id: int, body: CarCostIn) -> CarCostOut:
+    found(await CarRepository(session).get(id), "Auto neexistuje.")
+    transaction = await add_transaction(
         session,
         TransactionIn(
             date=body.date,
@@ -41,6 +41,6 @@ def add_car_cost(session: Session, id: int, body: CarCostIn) -> CarCostOut:
         litres=body.litres,
         odometer=body.odometer,
     )
-    CarCostRepository(session).add(cost)
-    session.commit()
+    await CarCostRepository(session).add(cost)
+    await session.commit()
     return cost_out(transaction, cost)

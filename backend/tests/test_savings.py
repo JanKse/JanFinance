@@ -1,15 +1,17 @@
 from datetime import date
 
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Account
 from app.services.interest import pending_interest
 
 
 def pending(api, id, today):
-    with Session(api.app.state.engine) as session:
-        rows = pending_interest(session, session.get_one(Account, id), today)
-        return [(r.month.month, r.gross, r.tax, r.net) for r in rows]
+    async def load():
+        async with AsyncSession(api.app.state.engine) as session:
+            return await pending_interest(session, await session.get_one(Account, id), today)
+
+    return [(r.month.month, r.gross, r.tax, r.net) for r in api.portal.call(load)]
 
 
 def test_interest_is_daily_monthly_and_compounds(api, add_account):

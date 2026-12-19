@@ -10,5 +10,5 @@ router = APIRouter(prefix="/api/overview", tags=["overview"])
 
 
 @router.get("")
-def get_overview(session: SessionDep) -> Overview:
-    return build_overview(session, Date.today())
+async def get_overview(session: SessionDep) -> Overview:
+    return await build_overview(session, Date.today())

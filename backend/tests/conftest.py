@@ -17,7 +17,7 @@ def fake_rate(monkeypatch):
 
 @pytest.fixture
 def api():
-    engine = make_engine("sqlite://", poolclass=StaticPool)
+    engine = make_engine("sqlite+aiosqlite://", poolclass=StaticPool)
     with TestClient(create_app(engine)) as client:
         yield client
 

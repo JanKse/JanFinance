@@ -13,11 +13,11 @@ router = APIRouter(prefix="/api/accounts/{id}/interest", tags=["interest"])
 
 
 @router.get("")
-def list_pending(id: int, session: SessionDep) -> list[InterestOut]:
-    account = found(AccountRepository(session).get(id), "Účet neexistuje.")
-    return pending_interest(session, account, Date.today())
+async def list_pending(id: int, session: SessionDep) -> list[InterestOut]:
+    account = found(await AccountRepository(session).get(id), "Účet neexistuje.")
+    return await pending_interest(session, account, Date.today())
 
 
 @router.post("", status_code=201)
-def post_interest(id: int, body: InterestIn, session: SessionDep) -> TransactionOut:
-    return TransactionOut.model_validate(credit_interest(session, id, body))
+async def post_interest(id: int, body: InterestIn, session: SessionDep) -> TransactionOut:
+    return TransactionOut.model_validate(await credit_interest(session, id, body))

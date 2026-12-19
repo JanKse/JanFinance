@@ -13,7 +13,7 @@ router = APIRouter(prefix="/api/transactions", tags=["transactions"])
 
 
 @router.get("")
-def list_transactions(
+async def list_transactions(
     session: SessionDep,
     account_id: int | None = None,
     since: Date | None = None,
@@ -21,34 +21,34 @@ def list_transactions(
     limit: Annotated[int, Query(ge=1, le=1000)] = 200,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[TransactionOut]:
-    rows = TransactionRepository(session).search(
+    rows = await TransactionRepository(session).search(
         account_id=account_id, since=since, until=until, limit=limit, offset=offset
     )
     return [TransactionOut.model_validate(row) for row in rows]
 
 
 @router.post("", status_code=201)
-def create_transaction(body: TransactionIn, session: SessionDep) -> TransactionOut:
-    transaction = add_transaction(session, body)
-    session.commit()
+async def create_transaction(body: TransactionIn, session: SessionDep) -> TransactionOut:
+    transaction = await add_transaction(session, body)
+    await session.commit()
     return TransactionOut.model_validate(transaction)
 
 
 @router.put("/{id}")
-def update_transaction(id: int, body: TransactionIn, session: SessionDep) -> TransactionOut:
-    transaction = found(TransactionRepository(session).get(id), "Transakcia neexistuje.")
+async def update_transaction(id: int, body: TransactionIn, session: SessionDep) -> TransactionOut:
+    transaction = found(await TransactionRepository(session).get(id), "Transakcia neexistuje.")
     if body.type != transaction.type:
         # A car cost or a subscription may be linked to the expense.
         raise InvalidError("Typ transakcie sa nedá zmeniť, zmaž ju a vytvor novú.")
-    check_accounts(session, body)
+    await check_accounts(session, body)
     for name, value in body.model_dump().items():
         setattr(transaction, name, value)
-    session.commit()
+    await session.commit()
     return TransactionOut.model_validate(transaction)
 
 
 @router.delete("/{id}", status_code=204)
-def delete_transaction(id: int, session: SessionDep) -> None:
+async def delete_transaction(id: int, session: SessionDep) -> None:
     transactions = TransactionRepository(session)
-    transactions.delete(found(transactions.get(id), "Transakcia neexistuje."))
-    session.commit()
+    await transactions.delete(found(await transactions.get(id), "Transakcia neexistuje."))
+    await session.commit()

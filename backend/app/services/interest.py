@@ -7,7 +7,7 @@ from datetime import date as Date
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dates import month_end
 from app.errors import ConflictError, found
@@ -29,12 +29,14 @@ def after_tax(gross: Decimal, tax_rate: float) -> tuple[int, int, int]:
     return total, tax, total - tax
 
 
-def pending_interest(session: Session, account: Account, today: Date) -> list[InterestOut]:
+async def pending_interest(
+    session: AsyncSession, account: Account, today: Date
+) -> list[InterestOut]:
     """Suggestions for finished months not credited yet, oldest first."""
     if account.kind != AccountKind.sporiaci or account.rate == 0:
         return []
-    posted = InterestRepository(session).posted_months(account.id)
-    changes = TransactionRepository(session).daily_changes(account.id)
+    posted = await InterestRepository(session).posted_months(account.id)
+    changes = await TransactionRepository(session).daily_changes(account.id)
     daily_rate = Decimal(str(account.rate)) / 100 / 365
     result = []
     balance, day = account.opening, account.opened_on
@@ -59,13 +61,13 @@ def savings_step(balance: int, account: Account) -> int:
     return balance + after_tax(gross, account.tax_rate)[2] + account.monthly_deposit
 
 
-def credit_interest(session: Session, id: int, body: InterestIn) -> Transaction:
-    account = found(AccountRepository(session).get(id), "Účet neexistuje.")
+async def credit_interest(session: AsyncSession, id: int, body: InterestIn) -> Transaction:
+    account = found(await AccountRepository(session).get(id), "Účet neexistuje.")
     month = body.month.replace(day=1)
-    pending = {row.month: row for row in pending_interest(session, account, Date.today())}
+    pending = {row.month: row for row in await pending_interest(session, account, Date.today())}
     if month not in pending:
         raise ConflictError("Za tento mesiac nie je čo pripísať.")
-    transaction = add_transaction(
+    transaction = await add_transaction(
         session,
         TransactionIn(
             date=month_end(month),
@@ -76,8 +78,8 @@ def credit_interest(session: Session, id: int, body: InterestIn) -> Transaction:
             note=f"Úrok {month:%m/%Y}",
         ),
     )
-    InterestRepository(session).add(
+    await InterestRepository(session).add(
         InterestPosting(transaction_id=transaction.id, account_id=id, month=month)
     )
-    session.commit()
+    await session.commit()
     return transaction

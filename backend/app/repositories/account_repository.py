@@ -10,10 +10,10 @@ from app.repositories.transaction_repository import touches
 class AccountRepository(Repository[Account]):
     model = Account
 
-    def all(self) -> list[Account]:
-        return list(self.session.scalars(select(Account).order_by(Account.id)))
+    async def all(self) -> list[Account]:
+        return list(await self.session.scalars(select(Account).order_by(Account.id)))
 
-    def balance(self, account: Account, as_of: date) -> int:
+    async def balance(self, account: Account, as_of: date) -> int:
         """Balance at the end of the as_of day."""
         incoming = or_(
             Transaction.to_account_id == account.id,
@@ -24,12 +24,14 @@ class AccountRepository(Repository[Account]):
             (incoming, func.coalesce(Transaction.to_amount, Transaction.amount)),
             else_=-Transaction.amount,
         )
-        moved = self.session.scalar(
+        moved = await self.session.scalar(
             select(func.coalesce(func.sum(signed), 0)).where(
                 touches(account.id), Transaction.date <= as_of
             )
         )
         return account.opening + (moved or 0)
 
-    def first_transaction_date(self, account_id: int) -> date | None:
-        return self.session.scalar(select(func.min(Transaction.date)).where(touches(account_id)))
+    async def first_transaction_date(self, account_id: int) -> date | None:
+        return await self.session.scalar(
+            select(func.min(Transaction.date)).where(touches(account_id))
+        )

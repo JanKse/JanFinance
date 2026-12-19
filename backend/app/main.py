@@ -2,7 +2,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
-from sqlalchemy import Engine
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.database import make_engine, upgrade_database
 from app.errors import AppError
@@ -19,14 +19,14 @@ from app.routers import (
 )
 
 
-def create_app(engine: Engine | None = None) -> FastAPI:
+def create_app(engine: AsyncEngine | None = None) -> FastAPI:
     engine = engine or make_engine()
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
-        upgrade_database(engine)
+        await upgrade_database(engine)
         yield
-        engine.dispose()
+        await engine.dispose()
 
     app = FastAPI(title="JanFinance", lifespan=lifespan)
     app.state.engine = engine

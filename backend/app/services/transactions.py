@@ -1,4 +1,4 @@
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import InvalidError, found
 from app.models import Transaction
@@ -6,11 +6,11 @@ from app.repositories import AccountRepository, TransactionRepository
 from app.schemas.transaction import TransactionIn
 
 
-def check_accounts(session: Session, body: TransactionIn) -> None:
+async def check_accounts(session: AsyncSession, body: TransactionIn) -> None:
     accounts = AccountRepository(session)
     currencies = set()
     for account_id in filter(None, (body.account_id, body.to_account_id)):
-        account = found(accounts.get(account_id), "Účet neexistuje.")
+        account = found(await accounts.get(account_id), "Účet neexistuje.")
         if body.date < account.opened_on:
             raise InvalidError(f"Dátum je pred založením účtu {account.name}.")
         currencies.add(account.currency)
@@ -20,7 +20,7 @@ def check_accounts(session: Session, body: TransactionIn) -> None:
         raise InvalidError("Pripísanú sumu má len prevod medzi menami.")
 
 
-def add_transaction(session: Session, body: TransactionIn) -> Transaction:
+async def add_transaction(session: AsyncSession, body: TransactionIn) -> Transaction:
     """Adds a transaction without committing, so the caller can save it with its link."""
-    check_accounts(session, body)
-    return TransactionRepository(session).add(Transaction(**body.model_dump()))
+    await check_accounts(session, body)
+    return await TransactionRepository(session).add(Transaction(**body.model_dump()))

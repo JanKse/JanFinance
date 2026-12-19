@@ -1,3 +1,4 @@
+import asyncio
 from logging.config import fileConfig
 
 from alembic import context
@@ -15,6 +16,13 @@ def run(connection: Connection) -> None:
         context.run_migrations()
 
 
+async def run_from_command_line() -> None:
+    engine = make_engine()
+    async with engine.begin() as connection:
+        await connection.run_sync(run)
+    await engine.dispose()
+
+
 # The application passes its own connection, the command line does not.
 connection = context.config.attributes.get("connection")
 if connection is not None:
@@ -22,5 +30,4 @@ if connection is not None:
 else:
     if context.config.config_file_name is not None:
         fileConfig(context.config.config_file_name)
-    with make_engine().begin() as connection:
-        run(connection)
+    asyncio.run(run_from_command_line())

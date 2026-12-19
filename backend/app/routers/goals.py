@@ -11,22 +11,24 @@ router = APIRouter(prefix="/api/goals", tags=["goals"])
 
 
 @router.get("")
-def list_goals(session: SessionDep) -> list[GoalOut]:
-    return all_goals(session)
+async def list_goals(session: SessionDep) -> list[GoalOut]:
+    return await all_goals(session)
 
 
 @router.post("", status_code=201)
-def create_goal(body: GoalIn, session: SessionDep) -> GoalOut:
-    return save_goal(session, Goal(), body)
+async def create_goal(body: GoalIn, session: SessionDep) -> GoalOut:
+    return await save_goal(session, Goal(), body)
 
 
 @router.put("/{id}")
-def update_goal(id: int, body: GoalIn, session: SessionDep) -> GoalOut:
-    return save_goal(session, found(GoalRepository(session).get(id), "Cieľ neexistuje."), body)
+async def update_goal(id: int, body: GoalIn, session: SessionDep) -> GoalOut:
+    return await save_goal(
+        session, found(await GoalRepository(session).get(id), "Cieľ neexistuje."), body
+    )
 
 
 @router.delete("/{id}", status_code=204)
-def delete_goal(id: int, session: SessionDep) -> None:
+async def delete_goal(id: int, session: SessionDep) -> None:
     goals = GoalRepository(session)
-    goals.delete(found(goals.get(id), "Cieľ neexistuje."))
-    session.commit()
+    await goals.delete(found(await goals.get(id), "Cieľ neexistuje."))
+    await session.commit()

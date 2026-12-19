@@ -1,4 +1,4 @@
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dates import next_date
 from app.errors import ConflictError, found
@@ -14,15 +14,15 @@ def subscription_out(row: Subscription) -> SubscriptionOut:
     return SubscriptionOut(id=row.id, **fields)
 
 
-def pay_subscription(session: Session, id: int, body: PaymentIn) -> Transaction:
+async def pay_subscription(session: AsyncSession, id: int, body: PaymentIn) -> Transaction:
     """Records the payment for the next due date and moves the date forward."""
-    row = found(SubscriptionRepository(session).get(id), "Predplatné neexistuje.")
+    row = found(await SubscriptionRepository(session).get(id), "Predplatné neexistuje.")
     if not row.active:
         raise ConflictError("Predplatné nie je aktívne.")
     payments = SubscriptionPaymentRepository(session)
-    if payments.is_paid(id, row.next_due):
+    if await payments.is_paid(id, row.next_due):
         raise ConflictError("Tento termín je už zaplatený.")
-    transaction = add_transaction(
+    transaction = await add_transaction(
         session,
         TransactionIn(
             date=body.date or row.next_due,
@@ -33,9 +33,9 @@ def pay_subscription(session: Session, id: int, body: PaymentIn) -> Transaction:
             note=row.name,
         ),
     )
-    payments.add(
+    await payments.add(
         SubscriptionPayment(transaction_id=transaction.id, subscription_id=id, due=row.next_due)
     )
     row.next_due = next_date(row.next_due, row.due_day)
-    session.commit()
+    await session.commit()
     return transaction

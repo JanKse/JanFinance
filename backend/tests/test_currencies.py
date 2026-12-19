@@ -2,7 +2,7 @@ from datetime import date, timedelta
 from io import BytesIO
 
 import pytest
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Currency, ExchangeRate
 from app.services import exchange_rates as rates
@@ -45,12 +45,12 @@ def test_currency_is_fixed_and_limited(api, add_account):
     assert api.post("/api/accounts", json={**body, "currency": "USD"}).status_code == 422
 
 
-def test_conversion_rounds_to_cents(api):
-    with Session(api.app.state.engine) as session:
-        converter = rates.Converter(session)
-        assert converter.to_eur(100_00, Currency.CZK) == 4_00
-        assert converter.to_eur(13, Currency.CZK) == 1
-        assert converter.convert(1_00, Currency.EUR, Currency.CZK) == 25_00
+def test_conversion_rounds_to_cents():
+    rate = ExchangeRate(czk_per_eur=25.0)
+    converter = rates.Converter(rate)
+    assert converter.to_eur(100_00, Currency.CZK) == 4_00
+    assert converter.to_eur(13, Currency.CZK) == 1
+    assert converter.convert(1_00, Currency.EUR, Currency.CZK) == 25_00
 
 
 def test_rate_is_cached_and_survives_outage(api, monkeypatch):
@@ -62,10 +62,14 @@ def test_rate_is_cached_and_survives_outage(api, monkeypatch):
 
     monkeypatch.setattr(rates, "fetch", fail)
     assert api.get("/api/rates/eur-czk").status_code == 503
-    with Session(api.app.state.engine) as session:
-        yesterday = date.today() - timedelta(days=1)
-        session.add(ExchangeRate(fetched_on=yesterday, date=yesterday, czk_per_eur=24.0))
-        session.commit()
+
+    async def store_yesterdays_rate():
+        async with AsyncSession(api.app.state.engine) as session:
+            yesterday = date.today() - timedelta(days=1)
+            session.add(ExchangeRate(fetched_on=yesterday, date=yesterday, czk_per_eur=24.0))
+            await session.commit()
+
+    api.portal.call(store_yesterdays_rate)
     assert api.get("/api/rates/eur-czk").json()["czk_per_eur"] == 24.0
 
     monkeypatch.setattr(rates, "fetch", lambda: (date.today(), 26.0))

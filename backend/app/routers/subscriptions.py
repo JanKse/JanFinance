@@ -12,37 +12,39 @@ router = APIRouter(prefix="/api/subscriptions", tags=["subscriptions"])
 
 
 @router.get("")
-def list_subscriptions(session: SessionDep) -> list[SubscriptionOut]:
-    return [subscription_out(row) for row in SubscriptionRepository(session).all()]
+async def list_subscriptions(session: SessionDep) -> list[SubscriptionOut]:
+    return [subscription_out(row) for row in await SubscriptionRepository(session).all()]
 
 
 @router.post("", status_code=201)
-def create_subscription(body: SubscriptionIn, session: SessionDep) -> SubscriptionOut:
-    found(AccountRepository(session).get(body.account_id), "Účet neexistuje.")
-    row = SubscriptionRepository(session).add(Subscription(**body.model_dump()))
-    session.commit()
+async def create_subscription(body: SubscriptionIn, session: SessionDep) -> SubscriptionOut:
+    found(await AccountRepository(session).get(body.account_id), "Účet neexistuje.")
+    row = await SubscriptionRepository(session).add(Subscription(**body.model_dump()))
+    await session.commit()
     return subscription_out(row)
 
 
 @router.put("/{id}")
-def update_subscription(id: int, body: SubscriptionIn, session: SessionDep) -> SubscriptionOut:
-    row = found(SubscriptionRepository(session).get(id), "Predplatné neexistuje.")
-    found(AccountRepository(session).get(body.account_id), "Účet neexistuje.")
+async def update_subscription(
+    id: int, body: SubscriptionIn, session: SessionDep
+) -> SubscriptionOut:
+    row = found(await SubscriptionRepository(session).get(id), "Predplatné neexistuje.")
+    found(await AccountRepository(session).get(body.account_id), "Účet neexistuje.")
     for name, value in body.model_dump().items():
         setattr(row, name, value)
-    session.commit()
+    await session.commit()
     return subscription_out(row)
 
 
 @router.delete("/{id}", status_code=204)
-def delete_subscription(id: int, session: SessionDep) -> None:
+async def delete_subscription(id: int, session: SessionDep) -> None:
     """Recorded payments stay among the transactions."""
     subscriptions = SubscriptionRepository(session)
-    subscriptions.delete(found(subscriptions.get(id), "Predplatné neexistuje."))
-    session.commit()
+    await subscriptions.delete(found(await subscriptions.get(id), "Predplatné neexistuje."))
+    await session.commit()
 
 
 @router.post("/{id}/pay", status_code=201)
-def pay(id: int, body: PaymentIn, session: SessionDep) -> TransactionOut:
+async def pay(id: int, body: PaymentIn, session: SessionDep) -> TransactionOut:
     """Records the payment for the next due date and moves the date forward."""
-    return TransactionOut.model_validate(pay_subscription(session, id, body))
+    return TransactionOut.model_validate(await pay_subscription(session, id, body))

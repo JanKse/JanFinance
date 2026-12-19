@@ -15,7 +15,7 @@ def touches(account_id: int) -> ColumnElement[bool]:
 class TransactionRepository(Repository[Transaction]):
     model = Transaction
 
-    def search(
+    async def search(
         self,
         *,
         account_id: int | None,
@@ -32,19 +32,19 @@ class TransactionRepository(Repository[Transaction]):
             query = query.where(Transaction.date >= since)
         if until is not None:
             query = query.where(Transaction.date <= until)
-        return list(self.session.scalars(query.limit(limit).offset(offset)))
+        return list(await self.session.scalars(query.limit(limit).offset(offset)))
 
-    def daily_changes(self, account_id: int) -> dict[date, int]:
+    async def daily_changes(self, account_id: int) -> dict[date, int]:
         """Net change of the account balance by day."""
         changes: dict[date, int] = defaultdict(int)
-        for t in self.session.scalars(select(Transaction).where(touches(account_id))):
+        for t in await self.session.scalars(select(Transaction).where(touches(account_id))):
             if t.to_account_id == account_id:
                 changes[t.date] += t.to_amount or t.amount
             else:
                 changes[t.date] += t.amount if t.type == TransactionType.prijem else -t.amount
         return changes
 
-    def totals(
+    async def totals(
         self, type: TransactionType, since: date, until: date, *, car_only: bool = False
     ) -> dict[int, int]:
         """Sums by account id, each in the currency of its account."""
@@ -55,4 +55,4 @@ class TransactionRepository(Repository[Transaction]):
         )
         if car_only:
             query = query.join(CarCost, CarCost.transaction_id == Transaction.id)
-        return {account_id: total for account_id, total in self.session.execute(query)}
+        return {account_id: total for account_id, total in await self.session.execute(query)}
