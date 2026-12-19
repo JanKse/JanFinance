@@ -5,7 +5,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
-import { mutate, useData, type Account, type Subscription } from '@/lib/api'
+import { CATEGORIES, mutate, useData, type Account, type Subscription } from '@/lib/api'
 import { fmtDate, today } from '@/lib/date'
 import { moneyInput } from '@/lib/format'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -13,7 +13,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog'
 function SubscriptionForm({ subscription: s, accounts, onClose }: { subscription?: Subscription; accounts: Account[]; onClose: () => void }) {
   return (
     <FormDialog
-      title={s ? 'Upraviť predplatné' : 'Nové predplatné'}
+      title={s ? 'Upraviť opakovanú platbu' : 'Nová opakovaná platba'}
       onClose={onClose}
       onSave={(v) => {
         const next_due = v.date('next_due')
@@ -24,10 +24,11 @@ function SubscriptionForm({ subscription: s, accounts, onClose }: { subscription
           // A payment due on the 31st keeps its day through February unless the date is edited.
           due_day: s && s.next_due === next_due ? s.due_day : null,
           account_id: v.id('account_id'),
+          category: v.text('category'),
           active: s ? v.checked('active') : true,
         })
       }}
-      remove={s && { path: `/subscriptions/${s.id}`, warning: 'Predplatné sa zmaže, zapísané platby ostanú medzi transakciami.' }}
+      remove={s && { path: `/subscriptions/${s.id}`, warning: 'Opakovaná platba sa zmaže, už zapísané platby ostanú medzi transakciami.' }}
     >
       <FormField label="Názov"><Input name="name" required defaultValue={s?.name} autoFocus /></FormField>
       <Pair>
@@ -39,6 +40,10 @@ function SubscriptionForm({ subscription: s, accounts, onClose }: { subscription
       <FormField label="Platí sa z účtu">
         <NativeSelect className="w-full" name="account_id" defaultValue={s?.account_id}><AccountOptions accounts={accounts} /></NativeSelect>
       </FormField>
+      <FormField label="Kategória">
+        <Input name="category" list="payment-categories" required defaultValue={s?.category} placeholder="napríklad Bývanie" />
+      </FormField>
+      <datalist id="payment-categories">{CATEGORIES.map((c) => <option key={c} value={c} />)}</datalist>
       {s && (
         <Label><Checkbox name="active" defaultChecked={s.active} /> Aktívne</Label>
       )}
@@ -53,8 +58,8 @@ export function Subscriptions() {
   const [paying, setPaying] = useState<Subscription | null>(null)
   return (
     <>
-      <Header title="Predplatné">
-        <Button disabled={!accounts.data?.length} onClick={() => setEditing('new')}>Pridať predplatné</Button>
+      <Header title="Opakované platby">
+        <Button disabled={!accounts.data?.length} onClick={() => setEditing('new')}>Pridať platbu</Button>
       </Header>
       <Load from={accounts}>
         {(all) =>
@@ -62,7 +67,7 @@ export function Subscriptions() {
             <>
               <Load from={subscriptions}>
                 {(rows) =>
-                  rows.length === 0 ? <Empty>Zatiaľ žiadne predplatné.</Empty> : (
+                  rows.length === 0 ? <Empty>Pridaj nájom, internet, predplatné a ďalšie platby, ktoré sa opakujú každý mesiac.</Empty> : (
                     <Rows>
                       {rows.map((s) => {
                         const account = all.find((a) => a.id === s.account_id)
@@ -70,7 +75,7 @@ export function Subscriptions() {
                           <Row
                             key={s.id}
                             title={s.name}
-                            detail={`${s.active ? `najbližšie ${fmtDate(s.next_due)}` : 'pozastavené'}, ${account?.name}`}
+                            detail={`${s.active ? `najbližšie ${fmtDate(s.next_due)}` : 'pozastavené'}, ${account?.name}, ${s.category}`}
                             faded={!s.active}
                           >
                             <Amount cents={s.amount} currency={account?.currency} />

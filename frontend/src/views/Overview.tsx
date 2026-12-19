@@ -38,7 +38,7 @@ export function Overview() {
                   ['Príjmy tento mesiac', money(d.month_income_eur)],
                   ['Výdavky tento mesiac', money(d.month_expenses_eur)],
                   ['Z toho auto', money(d.month_car_eur)],
-                  ['Predplatné mesačne', money(d.subscriptions_eur)],
+                  ['Opakované platby mesačne', money(d.subscriptions_eur)],
                 ]}
               />
 

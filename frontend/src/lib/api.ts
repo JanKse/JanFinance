@@ -127,7 +127,8 @@ export const CAR_COST_LABEL: Record<CarCostKind, string> = {
   pzp: 'PZP',
 }
 export const CATEGORIES = [
-  'Bývanie', 'Potraviny', 'Doprava', 'Zdravie', 'Zábava', 'Oblečenie', 'Reštaurácie', 'Výplata', 'Dar', 'Ostatné',
+  'Bývanie', 'Internet a telefón', 'Energie', 'Predplatné', 'Poistenie', 'Potraviny', 'Doprava', 'Zdravie', 'Zábava', 'Oblečenie', 'Reštaurácie',
+  'Výplata', 'Dar', 'Ostatné',
 ]
 
 function message(status: number, detail: unknown): string {

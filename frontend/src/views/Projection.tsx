@@ -31,7 +31,7 @@ function PlanForm({ plan, accounts, onClose }: { plan: Plan | null; accounts: Ac
       <FormField label="Mesačný príjem" hint="V mene hlavného účtu.">
         <Input name="monthly_income" inputMode="decimal" required defaultValue={plan ? moneyInput(plan.monthly_income) : ''} />
       </FormField>
-      <FormField label="Bežné mesačné výdavky" hint="Bez predplatného a vkladov na sporenie, tie sa odpočítajú samy.">
+      <FormField label="Bežné mesačné výdavky" hint="Bez opakovaných platieb a vkladov na sporenie, tie sa odpočítajú samy.">
         <Input name="monthly_expenses" inputMode="decimal" required defaultValue={plan ? moneyInput(plan.monthly_expenses) : ''} />
       </FormField>
     </FormDialog>
@@ -80,7 +80,7 @@ function Chart({ months, accounts }: { months: number; accounts: Account[] }) {
                 </Table>
               </Card>
             </Section>
-            <p className="text-muted-foreground">Odhad počíta s dnešným kurzom, úrokmi a predplatným a s tým, že sa plán nezmení.</p>
+            <p className="text-muted-foreground">Odhad počíta s dnešným kurzom, úrokmi a opakovanými platbami a s tým, že sa plán nezmení.</p>
           </>
         )
       }}

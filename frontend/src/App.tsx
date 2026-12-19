@@ -12,7 +12,7 @@ const VIEWS = [
   ['prehlad', 'Prehľad', Overview],
   ['ucty', 'Účty', Accounts],
   ['transakcie', 'Transakcie', Transactions],
-  ['predplatne', 'Predplatné', Subscriptions],
+  ['platby', 'Opakované platby', Subscriptions],
   ['auto', 'Auto', Cars],
   ['ciele', 'Ciele', Goals],
   ['projekcia', 'Projekcia', Projection],
