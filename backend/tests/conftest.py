@@ -11,7 +11,7 @@ from app.main import create_app
 
 @pytest.fixture(autouse=True)
 def fake_rate(monkeypatch):
-    """Testy nikdy nevolajú skutočné API. 1 EUR = 25 CZK."""
+    """Tests never call the real API. 1 EUR = 25 CZK."""
     monkeypatch.setattr(rates, "fetch", lambda: (date(2026, 12, 18), 25.0))
 
 

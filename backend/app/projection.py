@@ -1,4 +1,4 @@
-"""Projekcia zostatkov po mesiacoch od dnešného dňa, s dnešným kurzom."""
+"""Monthly balance projection starting today, at today's exchange rate."""
 
 from datetime import date as Date
 from typing import Annotated
@@ -15,12 +15,12 @@ from .rates import Converter
 from .savings import savings_step
 from .subscriptions import Subscription
 
-router = APIRouter(prefix="/api", tags=["projekcia"])
+router = APIRouter(prefix="/api", tags=["projection"])
 Db = Annotated[Session, Depends(get_session)]
 
 
 class Plan(Base):
-    """Jediný riadok s id 1. Sumy sú v mene hlavného účtu."""
+    """A single row with id 1. Amounts are in the currency of the main account."""
 
     __tablename__ = "plan"
 
@@ -35,14 +35,14 @@ class PlanBody(BaseModel):
     main_account_id: int
     monthly_income: int = Field(ge=0)
     monthly_expenses: int = Field(
-        ge=0, description="Bežné výdavky bez predplatného a vkladov na sporenie"
+        ge=0, description="Regular expenses without subscriptions and savings deposits"
     )
 
 
 class ProjectionPoint(BaseModel):
     date: Date
     total_eur: int
-    balances: dict[int, int] = Field(description="Zostatky podľa id účtu v mene účtu")
+    balances: dict[int, int] = Field(description="Balances by account id, in the account currency")
 
 
 @router.get("/plan")
@@ -66,7 +66,7 @@ def project(session: Session, plan: Plan, months: int, today: Date) -> list[Proj
     main = accounts[plan.main_account_id]
     balances = {id: balance(session, account, today) for id, account in accounts.items()}
 
-    # Pevné mesačné zmeny okrem úroku a vkladu, ktoré rieši savings_step.
+    # Fixed monthly changes except interest and deposits, which savings_step handles.
     monthly = dict.fromkeys(accounts, 0)
     monthly[main.id] += plan.monthly_income - plan.monthly_expenses
     for subscription in session.scalars(select(Subscription).filter_by(active=True)):

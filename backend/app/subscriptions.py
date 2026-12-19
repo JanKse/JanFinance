@@ -11,7 +11,7 @@ from .accounts import Account
 from .db import Base, get_or_404, get_session
 from .transactions import TransactionIn, TransactionOut, TransactionType, add_transaction
 
-router = APIRouter(prefix="/api/subscriptions", tags=["predplatné"])
+router = APIRouter(prefix="/api/subscriptions", tags=["subscriptions"])
 Db = Annotated[Session, Depends(get_session)]
 
 
@@ -29,7 +29,7 @@ class Subscription(Base):
 
 
 class SubscriptionPayment(Base):
-    """Väzba platby na predplatné. Jeden termín sa dá zaplatiť len raz."""
+    """Links a payment to its subscription. A due date can be paid only once."""
 
     __tablename__ = "subscription_payments"
     __table_args__ = (UniqueConstraint("subscription_id", "due"),)
@@ -46,16 +46,16 @@ def on_day(year: int, month: int, day: int) -> Date:
 
 
 def next_date(due: Date, due_day: int) -> Date:
-    """Rovnaký deň o mesiac. Platba k 31. sa po februári vráti na 31."""
+    """Same day next month. A payment due on the 31st returns to it after February."""
     return on_day(due.year + due.month // 12, due.month % 12 + 1, due_day)
 
 
 class SubscriptionIn(BaseModel):
     name: str = Field(min_length=1)
-    amount: int = Field(gt=0, description="Mesačná suma v mene účtu")
+    amount: int = Field(gt=0, description="Monthly amount in the account currency")
     next_due: Date
     due_day: int | None = Field(
-        None, ge=1, le=31, description="Deň v mesiaci, predvolene deň z next_due"
+        None, ge=1, le=31, description="Day of the month, defaults to the day of next_due"
     )
     account_id: int
     category: str = "Predplatné"
@@ -75,8 +75,8 @@ class SubscriptionOut(SubscriptionIn):
 
 
 class PaymentIn(BaseModel):
-    date: Date | None = Field(None, description="Predvolene deň splatnosti")
-    amount: int | None = Field(None, gt=0, description="Predvolene suma predplatného")
+    date: Date | None = Field(None, description="Defaults to the due date")
+    amount: int | None = Field(None, gt=0, description="Defaults to the subscription amount")
 
 
 def to_out(row: Subscription) -> SubscriptionOut:
@@ -111,14 +111,14 @@ def update_subscription(id: int, body: SubscriptionIn, session: Db) -> Subscript
 
 @router.delete("/{id}", status_code=204)
 def delete_subscription(id: int, session: Db) -> None:
-    """Zaplatené platby ostávajú medzi transakciami."""
+    """Recorded payments stay among the transactions."""
     session.delete(get_or_404(session, Subscription, id, "Predplatné neexistuje."))
     session.commit()
 
 
 @router.post("/{id}/pay", status_code=201)
 def pay(id: int, body: PaymentIn, session: Db) -> TransactionOut:
-    """Zapíše platbu za najbližší termín a termín posunie."""
+    """Records the payment for the next due date and moves the date forward."""
     row = get_or_404(session, Subscription, id, "Predplatné neexistuje.")
     if not row.active:
         raise HTTPException(409, "Predplatné nie je aktívne.")

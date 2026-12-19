@@ -11,7 +11,7 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 from .db import Base, get_or_404, get_session
 from .transactions import Transaction, TransactionType
 
-router = APIRouter(prefix="/api/accounts", tags=["účty"])
+router = APIRouter(prefix="/api/accounts", tags=["accounts"])
 Db = Annotated[Session, Depends(get_session)]
 
 
@@ -26,7 +26,7 @@ class Currency(StrEnum):
     CZK = "CZK"
 
 
-# Zrážková daň z úroku v %, predvolená podľa meny. Pri účte sa dá zmeniť.
+# Withholding tax on interest in %, default by currency. Can be changed per account.
 DEFAULT_TAX = {Currency.EUR: 19.0, Currency.CZK: 15.0}
 
 
@@ -48,13 +48,13 @@ class AccountIn(BaseModel):
     name: str = Field(min_length=1)
     kind: AccountKind
     currency: Currency = Currency.EUR
-    opening: int = Field(0, description="Zostatok v centoch (halieroch) ku dňu opened_on")
+    opening: int = Field(0, description="Balance in minor units as of opened_on")
     opened_on: date
-    rate: float = Field(0, ge=0, le=100, description="Ročný úrok v %, len sporiaci účet")
+    rate: float = Field(0, ge=0, le=100, description="Annual interest in %, savings account only")
     tax_rate: float | None = Field(
-        None, ge=0, le=100, description="Daň z úroku v %, predvolene podľa meny"
+        None, ge=0, le=100, description="Tax on interest in %, default by currency"
     )
-    monthly_deposit: int = Field(0, ge=0, description="Plánovaný mesačný vklad, len sporiaci účet")
+    monthly_deposit: int = Field(0, ge=0, description="Planned monthly deposit, savings account only")
 
     @model_validator(mode="after")
     def check_savings(self):
@@ -75,13 +75,13 @@ def account_transactions(account_id: int):
 
 
 def balance(session: Session, account: Account, as_of: date) -> int:
-    """Zostatok na konci dňa as_of."""
+    """Balance at the end of the as_of day."""
     incoming = or_(
         Transaction.to_account_id == account.id,
         Transaction.type == TransactionType.prijem,
     )
     signed = case(
-        # Pri prevode medzi menami príde na účet iná suma, než odišla.
+        # A transfer between currencies credits a different amount than it debits.
         (incoming, func.coalesce(Transaction.to_amount, Transaction.amount)),
         else_=-Transaction.amount,
     )

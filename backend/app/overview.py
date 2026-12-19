@@ -1,4 +1,4 @@
-"""Celkový prehľad v eurách. Sumy v CZK sa prepočítavajú dnešným kurzom."""
+"""Overall summary in euros. CZK amounts are converted at today's rate."""
 
 from datetime import date as Date
 from typing import Annotated
@@ -19,7 +19,7 @@ from .subscriptions import Subscription, SubscriptionOut
 from .subscriptions import to_out as subscription_out
 from .transactions import Transaction, TransactionType
 
-router = APIRouter(prefix="/api/overview", tags=["prehľad"])
+router = APIRouter(prefix="/api/overview", tags=["overview"])
 
 
 class AccountOverview(AccountOut):
@@ -32,14 +32,14 @@ class PendingInterest(InterestOut):
 
 class Overview(BaseModel):
     total_eur: int
-    rate: RateOut | None = Field(description="Použitý kurz, null ak nič nie je v CZK")
+    rate: RateOut | None = Field(description="Rate used, null if nothing is in CZK")
     accounts: list[AccountOverview]
     month_income_eur: int
     month_expenses_eur: int
     month_car_eur: int
-    subscriptions_eur: int = Field(description="Mesačná suma aktívnych predplatných")
-    due_subscriptions: list[SubscriptionOut] = Field(description="Čakajú na potvrdenie platby")
-    pending_interest: list[PendingInterest] = Field(description="Čakajú na potvrdenie úroku")
+    subscriptions_eur: int = Field(description="Monthly total of active subscriptions")
+    due_subscriptions: list[SubscriptionOut] = Field(description="Payments waiting for confirmation")
+    pending_interest: list[PendingInterest] = Field(description="Interest waiting for confirmation")
     goals: list[GoalOut]
 
 

@@ -43,7 +43,7 @@ def test_projection(api, add_account):
     plan = {"main_account_id": main, "monthly_income": 2000_00, "monthly_expenses": 1500_00}
     assert api.put("/api/plan", json=plan).json() == plan
     points = api.get("/api/projection", params={"months": 2}).json()
-    # Mesačne +2000 -1500 -10 a vklad 2500 Kč = 100 €.
+    # Monthly +2000 -1500 -10 and a deposit of 2500 CZK = 100 EUR.
     assert [p["balances"][str(main)] for p in points] == [1000_00, 1390_00, 1780_00]
     assert [p["balances"][str(savings)] for p in points] == [2500_00, 5000_00, 7500_00]
     assert [p["total_eur"] for p in points] == [1100_00, 1590_00, 2080_00]
@@ -54,7 +54,7 @@ def test_projection_adds_net_interest(api, add_account):
     savings = add_account("Sporenie", "sporiaci", 12_000_00, rate=1)
     api.put("/api/plan", json={"main_account_id": main, "monthly_income": 0, "monthly_expenses": 0})
     points = api.get("/api/projection", params={"months": 1}).json()
-    assert points[1]["balances"][str(savings)] == 12_008_10  # 10 € mínus daň 19 %
+    assert points[1]["balances"][str(savings)] == 12_008_10  # 10 EUR minus 19% tax
 
 
 def test_overview_is_in_euros(api, add_account):

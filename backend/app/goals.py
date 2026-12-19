@@ -12,14 +12,14 @@ from .db import Base, get_or_404, get_session
 from .savings import savings_step
 from .subscriptions import on_day
 
-router = APIRouter(prefix="/api/goals", tags=["ciele"])
+router = APIRouter(prefix="/api/goals", tags=["goals"])
 Db = Annotated[Session, Depends(get_session)]
 
 MAX_MONTHS = 600
 
 
 class Goal(Base):
-    """Každý cieľ má vlastný sporiaci účet, suma je v mene účtu."""
+    """Every goal has its own savings account, the target is in its currency."""
 
     __tablename__ = "goals"
 
@@ -43,8 +43,8 @@ class GoalOut(GoalIn):
     saved: int
     remaining: int
     percent: float
-    reached_on: Date | None = Field(description="Odhad splnenia, null ak sa do 50 rokov nesplní")
-    on_track: bool | None = Field(description="Či sa stihne termín, null bez termínu")
+    reached_on: Date | None = Field(description="Estimated completion, null if not within 50 years")
+    on_track: bool | None = Field(description="Whether the deadline will be met, null without one")
 
 
 def add_months(day: Date, count: int) -> Date:

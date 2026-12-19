@@ -14,10 +14,10 @@ def pending(api, id, today):
 
 def test_interest_is_daily_monthly_and_compounds(api, add_account):
     id = add_account("Sporenie", "sporiaci", 10_000_00, rate=3.65)
-    # 3,65 % ročne z 10 000 € je presne 1 € denne: január 31 €, daň 5,89 €.
+    # 3.65% a year on 10,000 EUR is exactly 1 EUR a day: January 31 EUR, tax 5.89 EUR.
     assert pending(api, id, date(2026, 1, 31)) == []
     assert pending(api, id, date(2026, 2, 1)) == [(1, 31_00, 5_89, 25_11)]
-    # Február: 28 dní z 10 025,11 € je 28,07 €.
+    # February: 28 days on 10,025.11 EUR is 28.07 EUR.
     assert pending(api, id, date(2026, 3, 1))[1] == (2, 28_07, 5_33, 22_74)
 
 
@@ -37,7 +37,7 @@ def test_confirming_interest(api, add_account):
     assert (paid.json()["date"], paid.json()["amount"]) == ("2026-01-31", 25_00)
     assert len(api.get(url).json()) == before - 1
     assert api.post(url, json={"month": "2026-01-01"}).status_code == 409
-    # Po zmazaní transakcie sa mesiac znova ponúkne.
+    # Deleting the transaction makes the month available again.
     api.delete(f"/api/transactions/{paid.json()['id']}")
     assert len(api.get(url).json()) == before
 

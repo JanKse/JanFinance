@@ -1,6 +1,6 @@
-"""Kurz EUR/CZK z Európskej centrálnej banky cez Frankfurter API (bez kľúča).
+"""EUR/CZK rate of the European Central Bank via the Frankfurter API (no key).
 
-Von sa posiela len dvojica mien, nikdy nie sumy ani iné údaje.
+Only the currency pair is sent out, never amounts or any other data.
 """
 
 import json
@@ -20,11 +20,11 @@ from .db import Base, get_session
 
 URL = "https://api.frankfurter.dev/v2/providers/ecb/rates?base=EUR&quotes=CZK"
 
-router = APIRouter(prefix="/api/rates", tags=["kurzy"])
+router = APIRouter(prefix="/api/rates", tags=["rates"])
 
 
 class ExchangeRate(Base):
-    """Jeden riadok za deň stiahnutia, aby sa API volalo najviac raz denne."""
+    """One row per fetch day, so that the API is called at most once a day."""
 
     __tablename__ = "exchange_rates"
 
@@ -50,7 +50,7 @@ def fetch() -> tuple[Date, float]:
 
 
 def current_rate(session: Session) -> ExchangeRate:
-    """Dnešný kurz, pri výpadku API posledný uložený."""
+    """Today's rate, or the last stored one if the API is down."""
     latest = session.scalar(select(ExchangeRate).order_by(ExchangeRate.fetched_on.desc()).limit(1))
     today = Date.today()
     if latest is not None and latest.fetched_on == today:
@@ -67,7 +67,7 @@ def current_rate(session: Session) -> ExchangeRate:
 
 
 class Converter:
-    """Prepočet súm. Kurz sa načíta, až keď ho treba, teda pri účtoch v CZK."""
+    """Converts amounts. The rate is loaded only when needed, i.e. for CZK accounts."""
 
     def __init__(self, session: Session):
         self.session = session

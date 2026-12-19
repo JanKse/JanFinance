@@ -1,7 +1,7 @@
 [project]
 name = "janfinance-backend"
 version = "0.1.0"
-description = "API na sledovanie osobných financií"
+description = "Personal finance tracking API"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.168.3",

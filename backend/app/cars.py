@@ -10,7 +10,7 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 from .db import Base, get_or_404, get_session
 from .transactions import Transaction, TransactionIn, TransactionType, add_transaction
 
-router = APIRouter(prefix="/api/cars", tags=["auto"])
+router = APIRouter(prefix="/api/cars", tags=["cars"])
 Db = Annotated[Session, Depends(get_session)]
 
 
@@ -29,7 +29,7 @@ class Car(Base):
 
 
 class CarCost(Base):
-    """Údaje o aute k výdavku. Suma, dátum a účet sú len v transakcii."""
+    """Car details of an expense. Amount, date and account live only in the transaction."""
 
     __tablename__ = "car_costs"
 
@@ -102,7 +102,7 @@ def update_car(id: int, body: CarIn, session: Db) -> CarOut:
 
 @router.delete("/{id}", status_code=204)
 def delete_car(id: int, session: Db) -> None:
-    """Výdavky na auto ostávajú medzi transakciami."""
+    """Car expenses stay among the transactions."""
     session.delete(get_or_404(session, Car, id, "Auto neexistuje."))
     session.commit()
 

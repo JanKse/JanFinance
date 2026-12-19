@@ -1,4 +1,4 @@
-"""Pripojenie k SQLite. Všetky sumy v databáze sú celé čísla v centoch."""
+"""SQLite connection. All amounts in the database are integers in minor units."""
 
 import os
 from collections.abc import Iterator
@@ -22,7 +22,7 @@ def make_engine(url: str | None = None, **options) -> Engine:
 
     @event.listens_for(engine, "connect")
     def enable_foreign_keys(connection, _record):
-        # SQLite cudzie kľúče bez tohto nekontroluje.
+        # SQLite does not enforce foreign keys without this.
         connection.execute("PRAGMA foreign_keys=ON")
 
     return engine

@@ -1,6 +1,6 @@
-"""Úroky: počítajú sa denne z konečného zostatku, pripisujú sa mesačne po zdanení.
+"""Interest: calculated daily from the closing balance, credited monthly after tax.
 
-Aplikácia úrok len navrhne. Zapíše sa až po potvrdení, prípadne s inou sumou podľa banky.
+The app only suggests it. It is recorded once confirmed, with a corrected amount if needed.
 """
 
 from calendar import monthrange
@@ -25,12 +25,12 @@ from .transactions import (
     add_transaction,
 )
 
-router = APIRouter(prefix="/api/accounts/{id}/interest", tags=["úroky"])
+router = APIRouter(prefix="/api/accounts/{id}/interest", tags=["interest"])
 Db = Annotated[Session, Depends(get_session)]
 
 
 class InterestPosting(Base):
-    """Väzba pripísaného úroku na mesiac. Mesiac sa dá pripísať len raz."""
+    """Links credited interest to its month. A month can be credited only once."""
 
     __tablename__ = "interest_postings"
     __table_args__ = (UniqueConstraint("account_id", "month"),)
@@ -43,7 +43,7 @@ class InterestPosting(Base):
 
 
 class InterestOut(BaseModel):
-    month: Date = Field(description="Prvý deň mesiaca")
+    month: Date = Field(description="First day of the month")
     gross: int
     tax: int
     net: int
@@ -51,7 +51,7 @@ class InterestOut(BaseModel):
 
 class InterestIn(BaseModel):
     month: Date
-    net: int | None = Field(None, gt=0, description="Skutočne pripísaná suma, predvolene návrh")
+    net: int | None = Field(None, gt=0, description="Amount actually credited, defaults to the suggestion")
 
 
 def cents(value: Decimal) -> int:
@@ -59,7 +59,7 @@ def cents(value: Decimal) -> int:
 
 
 def after_tax(gross: Decimal, tax_rate: float) -> tuple[int, int, int]:
-    """Hrubý úrok, daň a čistý úrok v celých centoch."""
+    """Gross interest, tax and net interest in whole minor units."""
     total = cents(gross)
     tax = cents(total * Decimal(str(tax_rate)) / 100)
     return total, tax, total - tax
@@ -80,7 +80,7 @@ def daily_changes(session: Session, account_id: int) -> dict[Date, int]:
 
 
 def pending_interest(session: Session, account: Account, today: Date) -> list[InterestOut]:
-    """Návrhy za skončené mesiace, ktoré ešte nie sú pripísané, od najstaršieho."""
+    """Suggestions for finished months not credited yet, oldest first."""
     if account.kind != AccountKind.sporiaci or account.rate == 0:
         return []
     posted = set(session.scalars(select(InterestPosting.month).filter_by(account_id=account.id)))
@@ -99,12 +99,12 @@ def pending_interest(session: Session, account: Account, today: Date) -> list[In
         gross, tax, net = after_tax(total * daily_rate, account.tax_rate)
         if net > 0:
             result.append(InterestOut(month=month, gross=gross, tax=tax, net=net))
-            balance += net  # ďalší mesiac sa úročí aj tento návrh
+            balance += net  # the next month earns interest on this suggestion too
     return result
 
 
 def savings_step(balance: int, account: Account) -> int:
-    """Zostatok o mesiac: priemerný mesačný úrok po zdanení a plánovaný vklad."""
+    """Balance a month later: average monthly interest after tax plus the planned deposit."""
     gross = max(balance, 0) * Decimal(str(account.rate)) / 100 / 12
     return balance + after_tax(gross, account.tax_rate)[2] + account.monthly_deposit
 

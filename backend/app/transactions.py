@@ -9,7 +9,7 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from .db import Base, get_or_404, get_session
 
-router = APIRouter(prefix="/api/transactions", tags=["transakcie"])
+router = APIRouter(prefix="/api/transactions", tags=["transactions"])
 Db = Annotated[Session, Depends(get_session)]
 
 
@@ -37,11 +37,11 @@ class Transaction(Base):
 class TransactionIn(BaseModel):
     date: Date
     type: TransactionType
-    amount: int = Field(gt=0, description="Vždy kladná suma v centoch, smer určuje type")
+    amount: int = Field(gt=0, description="Always positive, in minor units, type gives the direction")
     account_id: int
     to_account_id: int | None = None
     to_amount: int | None = Field(
-        None, gt=0, description="Pripísaná suma v mene cieľového účtu, len prevod medzi menami"
+        None, gt=0, description="Credited amount in the target currency, only for transfers between currencies"
     )
     category: str = ""
     note: str = ""
@@ -77,7 +77,7 @@ def check_accounts(session: Session, body: TransactionIn) -> None:
 
 
 def add_transaction(session: Session, body: TransactionIn) -> Transaction:
-    """Pridá transakciu bez commitu, aby ju volajúci mohol uložiť spolu s väzbou."""
+    """Adds a transaction without committing, so the caller can save it with its link."""
     check_accounts(session, body)
     transaction = Transaction(**body.model_dump())
     session.add(transaction)
@@ -117,7 +117,7 @@ def create_transaction(body: TransactionIn, session: Db) -> TransactionOut:
 def update_transaction(id: int, body: TransactionIn, session: Db) -> TransactionOut:
     transaction = get_or_404(session, Transaction, id, "Transakcia neexistuje.")
     if body.type != transaction.type:
-        # Na výdavok môže byť naviazané auto alebo predplatné.
+        # A car cost or a subscription may be linked to the expense.
         raise HTTPException(422, "Typ transakcie sa nedá zmeniť, zmaž ju a vytvor novú.")
     check_accounts(session, body)
     for name, value in body.model_dump().items():
