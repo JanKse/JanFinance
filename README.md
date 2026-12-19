@@ -117,3 +117,7 @@ cd frontend
 npm test
 npm run build
 ```
+
+## Ďalší vývoj
+
+Plánované a voliteľné funkcie sú v [ROADMAP.md](ROADMAP.md).
