@@ -4,6 +4,7 @@ import { Accounts } from '@/views/Accounts'
 import { Cars } from '@/views/Cars'
 import { Goals } from '@/views/Goals'
 import { Overview } from '@/views/Overview'
+import { Projection } from '@/views/Projection'
 import { Subscriptions } from '@/views/Subscriptions'
 import { Transactions } from '@/views/Transactions'
 
@@ -14,6 +15,7 @@ const VIEWS = [
   ['predplatne', 'Predplatné', Subscriptions],
   ['auto', 'Auto', Cars],
   ['ciele', 'Ciele', Goals],
+  ['projekcia', 'Projekcia', Projection],
 ] as const
 
 const onHash = (listener: () => void) => {
