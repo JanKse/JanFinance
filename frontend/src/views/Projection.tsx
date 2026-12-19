@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
-import { mutate, useData, type Account, type IncomeMethod, type Investments, type Plan, type ProjectionPoint } from '@/lib/api'
+import { mutate, useData, type Account, type IncomeMethod, type Plan, type ProjectionPoint } from '@/lib/api'
 import { fmtDate, fmtMonth } from '@/lib/date'
 import { money, moneyInput } from '@/lib/format'
 
@@ -86,13 +86,13 @@ function PlanForm({ plan, accounts, onClose }: { plan: Plan | null; accounts: Ac
 
 function Chart({ months, accounts }: { months: number; accounts: Account[] }) {
   const projection = useData<ProjectionPoint[]>(`/projection?months=${months}`)
-  const invested = useData<Investments>('/investments').data?.portfolio
   // Longer periods show one column per year.
   const step = months > 12 ? 12 : 1
   return (
     <Load from={projection}>
       {(points) => {
         const last = points[points.length - 1]
+        const invested = last.investments_eur !== null
         const shown = points.filter((_, i) => i % step === 0)
         const pessimistic = shown.flatMap((p) => (p.pessimistic_total_eur === null ? [] : [p.pessimistic_total_eur]))
         const hasPessimistic = pessimistic.length === shown.length
@@ -100,7 +100,7 @@ function Chart({ months, accounts }: { months: number; accounts: Account[] }) {
           <>
             <Card>
               <CardHeader>
-                <CardTitle>Spolu na účtoch v eurách</CardTitle>
+                <CardTitle>{invested ? 'Účty a investície spolu v eurách' : 'Spolu na účtoch v eurách'}</CardTitle>
                 <CardDescription>
                   {fmtDate(last.date)} približne <b className="font-semibold text-foreground">{money(last.total_eur)}</b>
                   {last.pessimistic_total_eur !== null && <>, pri minimálnom príjme {money(last.pessimistic_total_eur)}</>}
@@ -121,7 +121,7 @@ function Chart({ months, accounts }: { months: number; accounts: Account[] }) {
             <p className="text-muted-foreground">
               Odhad počíta s dnešným kurzom, úrokmi a opakovanými platbami a s tým, že sa plán nezmení.
               {hasPessimistic && ' Zostatky jednotlivých účtov sú pri bežnom príjme.'}
-              {invested && ' Investície v projekcii nie sú.'}
+              {invested && ' Investície sa rátajú s dnešnou hodnotou, bez odhadu rastu.'}
             </p>
           </>
         )

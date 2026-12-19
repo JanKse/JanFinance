@@ -128,6 +128,8 @@ export interface ProjectionPoint {
   total_eur: number
   /** Null without a minimum income in the plan. */
   pessimistic_total_eur: number | null
+  /** Today's value in every month, included in both totals. Null without IBKR data. */
+  investments_eur: number | null
   /** Average scenario only. */
   balances: Record<string, number>
 }
