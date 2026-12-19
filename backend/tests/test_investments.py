@@ -37,11 +37,11 @@ def failed(code: int) -> bytes:
     ).encode()
 
 
-def statement(values=VALUES, positions=POSITIONS) -> bytes:
+def statement(values=VALUES, positions=POSITIONS, cash="") -> bytes:
     return (
         '<FlexQueryResponse queryName="x" type="AF"><FlexStatements count="1">'
         f'<FlexStatement accountId="U0"><EquitySummaryInBase>{values}</EquitySummaryInBase>'
-        f"<OpenPositions>{positions}</OpenPositions></FlexStatement></FlexStatements>"
+        f"<OpenPositions>{positions}</OpenPositions>{cash}</FlexStatement></FlexStatements>"
         "</FlexQueryResponse>"
     ).encode()
 
@@ -112,6 +112,7 @@ def test_download_and_overview(api, add_account, ibkr):
             {"date": "2026-12-17", "total": 1000_00},
             {"date": "2026-12-18", "total": 1250_00},
         ],
+        "performance": None,
     }
     apple, etf = positions
     assert (apple["symbol"], apple["value"], apple["value_eur"]) == ("AAPL", 500_25, 400_20)
@@ -188,7 +189,84 @@ def test_log_has_no_token_or_amounts(api, ibkr, caplog):
     ibkr(URLError("secret-token"))
     api.post("/api/investments/refresh")
     assert "not ready yet (code 1019)" in caplog.text
-    assert "Investments downloaded: 1 position rows, 2 days up to 2026-12-18" in caplog.text
+    assert (
+        "Investments downloaded: 1 position rows, no deposits, 2 days up to 2026-12-18"
+        in caplog.text
+    )
     assert "IBKR SendRequest failed: URLError" in caplog.text
     assert "secret-token" not in caplog.text
     assert "1250" not in caplog.text
+
+
+def value(day: str, total: int) -> str:
+    return (
+        f'<EquitySummaryByReportDateInBase currency="EUR" reportDate="{day}" cash="0" '
+        f'total="{total}" />'
+    )
+
+
+def deposit(day: str, amount: str, currency="EUR", rate="1", **extra) -> str:
+    row = {
+        "type": "Deposits/Withdrawals",
+        "currency": currency,
+        "fxRateToBase": rate,
+        "reportDate": day,
+        "dateTime": f"{day};120000",
+        "amount": amount,
+        "levelOfDetail": "DETAIL",
+        **extra,
+    }
+    return f"<CashTransaction {' '.join(f'{k}="{v}"' for k, v in row.items())} />"
+
+
+def cash(*rows: str) -> str:
+    return f"<CashTransactions>{''.join(rows)}</CashTransactions>"
+
+
+def test_return_without_deposits(api, ibkr):
+    values = value("20261101", 1000) + value("20261106", 1600) + value("20261111", 1500)
+    rows = cash(
+        deposit("20261101", "700"),  # already in the first value
+        deposit("20261106", "500", currency="USD", rate="0.8"),
+        deposit("20261106", "500", currency="USD", rate="0.8", levelOfDetail="SUMMARY"),
+        deposit("20261111", "-100"),
+        deposit("20261107", "5", type="Dividends"),
+    )
+    ibkr(STARTED, statement(values, cash=rows))
+    result = api.post("/api/investments/refresh").json()["portfolio"]["performance"]
+    assert result == {
+        "since": "2026-11-01",
+        "start_total": 1000_00,
+        "deposited": 400_00,
+        "withdrawn": 100_00,
+        # 1500 - 1000 - 400 + 100
+        "gain": 200_00,
+        # 400 EUR was there for a half of the period: 200 / (1000 + 200)
+        "return_percent": 16.67,
+        "deposits": [
+            {"date": "2026-11-06", "currency": "USD", "amount": 500_00, "amount_base": 400_00},
+            {"date": "2026-11-11", "currency": "EUR", "amount": -100_00, "amount_base": -100_00},
+        ],
+    }
+
+    # The next statement no longer contains the oldest days, they stay stored.
+    values = value("20261107", 1600) + value("20261112", 1700)
+    ibkr(STARTED, statement(values, cash=cash(deposit("20261111", "-100"))))
+    result = api.post("/api/investments/refresh").json()["portfolio"]["performance"]
+    assert (result["since"], len(result["deposits"]), result["gain"]) == ("2026-11-01", 2, 400_00)
+
+    # Without the section new deposits would be missing, so there is no return.
+    ibkr(STARTED, statement(values))
+    assert api.post("/api/investments/refresh").json()["portfolio"]["performance"] is None
+
+
+def test_no_deposits_in_the_period(api, ibkr):
+    values = value("20261101", 1000) + value("20261111", 1100)
+    ibkr(STARTED, statement(values, cash=cash()))
+    result = api.post("/api/investments/refresh").json()["portfolio"]["performance"]
+    assert (result["deposited"], result["gain"], result["return_percent"]) == (0, 100_00, 10.0)
+
+    values = value("20261101", 0) + value("20261111", 0)
+    ibkr(STARTED, statement(values, cash=cash()))
+    result = api.post("/api/investments/refresh").json()["portfolio"]["performance"]
+    assert result["return_percent"] is None

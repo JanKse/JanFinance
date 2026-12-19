@@ -46,6 +46,17 @@ class FlexPosition(BaseModel):
     levelOfDetail: str = ""
 
 
+class FlexCash(BaseModel):
+    """A deposit, or a withdrawal with a negative amount."""
+
+    currency: CurrencyCode
+    fxRateToBase: Number
+    reportDate: FlexDate
+    amount: Number
+    levelOfDetail: str = ""
+
+
 class FlexStatement(BaseModel):
     values: list[FlexValue]
     positions: list[FlexPosition]
+    deposits: list[FlexCash] | None = Field(description="None if the query does not contain them")

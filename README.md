@@ -66,6 +66,7 @@ Aplikácia si raz denne stiahne pozície a hodnotu portfólia cez IBKR Flex Web 
 2. Vytvor Activity Flex Query pre jeden účet so sekciami:
    - Net Asset Value (NAV) in Base: Currency, Report Date, Cash, Total
    - Open Positions (úroveň Summary): Symbol, Description, Asset Class, Conid, ISIN, Currency, FX Rate to Base, Quantity, Mark Price, Position Value, Cost Basis Money, FIFO Unrealized P/L
+   - Cash Transactions (nepovinná): typ Deposits & Withdrawals, polia Currency, FX Rate to Base, Report Date, Type, Amount, Level of Detail. Z nej sa počíta výnos očistený od vkladov.
 3. Nastav formát XML, obdobie Last 365 Calendar Days (z neho vznikne história) a dátum yyyyMMdd. Ulož a zapíš si Query ID.
 4. Vo Flex Web Service Configuration službu zapni a vygeneruj token. Predvolene platí len 6 hodín, vyber najdlhšiu platnosť.
 5. Skopíruj `backend/.env.example` do `backend/.env` a doplň token a Query ID. Súbor `.env` sa do gitu neukladá a token nikomu neposielaj.

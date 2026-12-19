@@ -32,6 +32,31 @@ class PortfolioPoint(BaseModel):
     total: int
 
 
+class DepositOut(BaseModel):
+    """Negative amounts are withdrawals."""
+
+    model_config = ConfigDict(from_attributes=True)
+    date: Date
+    currency: str
+    amount: int
+    amount_base: int = Field(description="In the base currency, at the rate of that day")
+
+
+class Performance(BaseModel):
+    """Development since the first known day, in the base currency."""
+
+    since: Date
+    start_total: int = Field(description="Value at the end of the first day")
+    deposited: int
+    withdrawn: int = Field(description="As a positive number")
+    gain: int = Field(description="Change of the value without deposits and withdrawals")
+    return_percent: float | None = Field(
+        description="For the whole period, not per year. Every deposit counts from its day "
+        "(modified Dietz method). Null if it cannot be calculated"
+    )
+    deposits: list[DepositOut] = Field(description="Oldest first")
+
+
 class Portfolio(BaseModel):
     date: Date = Field(description="Trading day the values are from, usually the previous one")
     currency: str = Field(description="Base currency of the IBKR account")
@@ -41,6 +66,9 @@ class Portfolio(BaseModel):
     cash_eur: int
     rate: CurrencyRate | None = Field(description="Rate used, null if the base is EUR")
     positions: list[PositionOut]
+    performance: Performance | None = Field(
+        description="Null if the Flex Query does not contain deposits and withdrawals"
+    )
     history: list[PortfolioPoint] = Field(description="Oldest first, in the base currency")
 
 

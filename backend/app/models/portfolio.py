@@ -38,6 +38,18 @@ class PortfolioPosition(Base):
     fx_rate_to_base: Mapped[float]
 
 
+class PortfolioDeposit(Base):
+    """Money moved to the IBKR account, negative when withdrawn."""
+
+    __tablename__ = "portfolio_deposits"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    date: Mapped[Date] = mapped_column(index=True)
+    currency: Mapped[str]
+    amount: Mapped[int]
+    amount_base: Mapped[int]
+
+
 class PortfolioSync(Base):
     """A single row with id 1. Times are in UTC."""
 
@@ -47,3 +59,5 @@ class PortfolioSync(Base):
     attempted_at: Mapped[datetime | None]
     succeeded_at: Mapped[datetime | None]
     error: Mapped[str | None]
+    # First day with known deposits, null while the Flex Query does not contain them.
+    deposits_since: Mapped[Date | None]

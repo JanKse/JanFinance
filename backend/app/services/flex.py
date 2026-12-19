@@ -17,7 +17,7 @@ from xml.etree.ElementTree import Element
 from pydantic import BaseModel, ValidationError
 
 from app.errors import UnavailableError
-from app.schemas.flex import FlexPosition, FlexStatement, FlexValue
+from app.schemas.flex import FlexCash, FlexPosition, FlexStatement, FlexValue
 
 URL = "https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService/"
 
@@ -110,4 +110,22 @@ def parse(root: Element) -> FlexStatement:
     )
     # With both levels selected, every lot is also included in its summary row.
     summaries = [row for row in positions if row.levelOfDetail.upper() == "SUMMARY"]
-    return FlexStatement(values=values, positions=summaries or positions)
+    return FlexStatement(
+        values=values, positions=summaries or positions, deposits=parse_deposits(statements[0])
+    )
+
+
+def parse_deposits(statement: Element) -> list[FlexCash] | None:
+    section = statement.find("CashTransactions")
+    if section is None:
+        return None
+    # The section can also contain dividends, interest and fees, which belong to the return.
+    rows = [
+        row
+        for row in section.iterfind("CashTransaction")
+        if row.get("type", "").startswith("Deposits")
+    ]
+    deposits = read(FlexCash, "Cash Transactions", rows)
+    # With both levels selected, every transaction is also included in its summary row.
+    details = [row for row in deposits if row.levelOfDetail.upper() != "SUMMARY"]
+    return details or deposits

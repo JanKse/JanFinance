@@ -1,10 +1,10 @@
 from collections.abc import Iterable
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import PortfolioPosition, PortfolioSync, PortfolioValue
+from app.models import PortfolioDeposit, PortfolioPosition, PortfolioSync, PortfolioValue
 
 
 class PortfolioRepository:
@@ -32,6 +32,18 @@ class PortfolioRepository:
             await self.session.merge(value)
         await self.session.execute(delete(PortfolioPosition))
         self.session.add_all(positions)
+
+    async def deposits(self, after: date | None = None) -> list[PortfolioDeposit]:
+        """Oldest first."""
+        query = select(PortfolioDeposit).order_by(PortfolioDeposit.date, PortfolioDeposit.id)
+        if after is not None:
+            query = query.where(PortfolioDeposit.date > after)
+        return list(await self.session.scalars(query))
+
+    async def replace_deposits(self, since: date, deposits: Iterable[PortfolioDeposit]) -> None:
+        """Older ones are no longer in the statement and stay stored."""
+        await self.session.execute(delete(PortfolioDeposit).where(PortfolioDeposit.date >= since))
+        self.session.add_all(deposits)
 
     async def sync_state(self) -> PortfolioSync | None:
         return await self.session.get(PortfolioSync, 1)

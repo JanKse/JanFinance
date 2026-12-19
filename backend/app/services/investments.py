@@ -10,12 +10,14 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.config import FlexSettings
 from app.errors import AppError, ConflictError
-from app.models import PortfolioPosition, PortfolioSync, PortfolioValue
+from app.models import PortfolioDeposit, PortfolioPosition, PortfolioSync, PortfolioValue
 from app.repositories import PortfolioRepository
 from app.schemas.flex import FlexPosition, FlexStatement
 from app.schemas.investments import (
     CurrencyRate,
+    DepositOut,
     Investments,
+    Performance,
     Portfolio,
     PortfolioPoint,
     PositionOut,
@@ -62,11 +64,14 @@ def merge_lots(rows: list[FlexPosition]) -> PortfolioPosition:
     )
 
 
-async def save_statement(session: AsyncSession, statement: FlexStatement) -> None:
+async def save_statement(
+    session: AsyncSession, statement: FlexStatement, state: PortfolioSync
+) -> None:
+    repository = PortfolioRepository(session)
     lots: dict[tuple[str, str], list[FlexPosition]] = defaultdict(list)
     for row in statement.positions:
         lots[row.conid or row.symbol, row.currency].append(row)
-    await PortfolioRepository(session).save(
+    await repository.save(
         [
             PortfolioValue(
                 date=value.reportDate,
@@ -78,6 +83,24 @@ async def save_statement(session: AsyncSession, statement: FlexStatement) -> Non
         ],
         [merge_lots(rows) for rows in lots.values()],
     )
+    if statement.deposits is None:
+        # Later deposits would be missing, so the older ones are useless for the return.
+        state.deposits_since = None
+        return
+    first_day = min(value.reportDate for value in statement.values)
+    await repository.replace_deposits(
+        first_day,
+        [
+            PortfolioDeposit(
+                date=row.reportDate,
+                currency=row.currency,
+                amount=hundredths(row.amount),
+                amount_base=hundredths(row.amount * row.fxRateToBase),
+            )
+            for row in statement.deposits
+        ],
+    )
+    state.deposits_since = min(state.deposits_since or first_day, first_day)
 
 
 async def sync(session: AsyncSession) -> None:
@@ -99,12 +122,13 @@ async def sync(session: AsyncSession) -> None:
             state.error = error.detail
             await session.commit()
             raise
-        await save_statement(session, statement)
+        await save_statement(session, statement, state)
         state.succeeded_at, state.error = now(), None
         await session.commit()
         logger.info(
-            "Investments downloaded: %d position rows, %d days up to %s",
+            "Investments downloaded: %d position rows, %s deposits, %d days up to %s",
             len(statement.positions),
+            "no" if statement.deposits is None else len(statement.deposits),
             len(statement.values),
             max(value.reportDate for value in statement.values),
         )
@@ -149,6 +173,30 @@ async def portfolio_eur(session: AsyncSession) -> int | None:
     return converter.to_eur(latest.total, latest.currency)
 
 
+def performance(
+    history: list[PortfolioValue], deposits: list[PortfolioDeposit]
+) -> Performance | None:
+    """Deposits have to be after the first day, its value already includes the older ones."""
+    if len(history) < 2:
+        return None
+    first, last = history[0], history[-1]
+    days = (last.date - first.date).days
+    deposits = [row for row in deposits if row.date <= last.date]
+    gain = last.total - first.total - sum(row.amount_base for row in deposits)
+    invested = first.total + sum(
+        row.amount_base * (last.date - row.date).days / days for row in deposits
+    )
+    return Performance(
+        since=first.date,
+        start_total=first.total,
+        deposited=sum(row.amount_base for row in deposits if row.amount_base > 0),
+        withdrawn=-sum(row.amount_base for row in deposits if row.amount_base < 0),
+        gain=gain,
+        return_percent=round(gain / invested * 100, 2) if invested > 0 else None,
+        deposits=[DepositOut.model_validate(row) for row in deposits],
+    )
+
+
 async def build_portfolio(session: AsyncSession) -> Portfolio | None:
     repository = PortfolioRepository(session)
     latest = await repository.latest()
@@ -156,6 +204,11 @@ async def build_portfolio(session: AsyncSession) -> Portfolio | None:
         return None
     base = latest.currency
     converter = await Converter.load(session, [base])
+    history = [value for value in await repository.history() if value.currency == base]
+    state = await repository.sync_state()
+    known = []
+    if state is not None and state.deposits_since is not None:
+        known = [value for value in history if value.date >= state.deposits_since]
 
     def position_eur(amount: int, row: PortfolioPosition) -> int:
         in_base = Decimal(amount) * Decimal(str(row.fx_rate_to_base))
@@ -188,11 +241,8 @@ async def build_portfolio(session: AsyncSession) -> Portfolio | None:
             )
             for row in await repository.positions()
         ],
-        history=[
-            PortfolioPoint.model_validate(value)
-            for value in await repository.history()
-            if value.currency == base
-        ],
+        performance=performance(known, await repository.deposits(known[0].date)) if known else None,
+        history=[PortfolioPoint.model_validate(value) for value in history],
     )
 
 
