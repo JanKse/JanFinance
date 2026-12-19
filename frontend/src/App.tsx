@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { LoadingBar } from '@/components/LoadingBar'
 import { cn } from '@/lib/utils'
 import { AccountDetail } from '@/views/AccountDetail'
 import { Accounts } from '@/views/Accounts'
@@ -35,6 +36,7 @@ export function App() {
   const [active, , View] = VIEWS.find(([id]) => id === view) ?? VIEWS[0]
   return (
     <div className="mx-auto max-w-5xl text-sm md:grid md:grid-cols-[11rem_minmax(0,1fr)]">
+      <LoadingBar />
       <nav
         aria-label="Hlavná navigácia"
         className="sticky top-0 z-10 flex gap-1 self-start overflow-x-auto border-b bg-background p-2 md:grid md:border-0 md:px-3 md:py-8"

@@ -259,7 +259,30 @@ function message(status: number, detail: unknown): string {
   return status >= 500 ? 'Server neodpovedá. Beží backend?' : 'Požiadavka zlyhala.'
 }
 
+// Running requests, shown by the loading bar.
+let running = 0
+const loadingListeners = new Set<() => void>()
+const subscribeLoading = (listener: () => void) => {
+  loadingListeners.add(listener)
+  return () => void loadingListeners.delete(listener)
+}
+function addRunning(change: 1 | -1) {
+  running += change
+  loadingListeners.forEach((listener) => listener())
+}
+
+export const useLoading = () => useSyncExternalStore(subscribeLoading, () => running > 0)
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  addRunning(1)
+  try {
+    return await send<T>(method, path, body)
+  } finally {
+    addRunning(-1)
+  }
+}
+
+async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
   let response: Response
   try {
     response = await fetch(`/api${path}`, {
