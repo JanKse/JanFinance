@@ -14,6 +14,13 @@ const utc = (iso: string) => {
 
 export const daysBetween = (from: string, to: string) => Math.round((utc(to) - utc(from)) / 86_400_000)
 
+/** Share of the time test already held. Whole percent rounded down, so 100 means it has passed. */
+export function timeTestPercent(acquired: string, taxFree: string, daysLeft: number) {
+  const total = daysBetween(acquired, taxFree)
+  if (daysLeft <= 0 || total <= 0) return 100
+  return Math.min(Math.max(Math.floor((1 - daysLeft / total) * 100), 0), 99)
+}
+
 export const addDays = (iso: string, n: number) => new Date(utc(iso) + n * 86_400_000).toISOString().slice(0, 10)
 
 /** Shifts by months. The day is clamped to the end of a shorter month. */
