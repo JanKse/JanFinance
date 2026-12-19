@@ -1,7 +1,7 @@
 from sqlalchemy import select
 
-from ..models import Goal
-from .base import Repository
+from app.models import Goal
+from app.repositories.base import Repository
 
 
 class GoalRepository(Repository[Goal]):

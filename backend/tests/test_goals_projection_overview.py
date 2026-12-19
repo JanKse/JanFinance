@@ -1,7 +1,7 @@
 from datetime import date
 
-from app import rates
-from app.goals import add_months
+from app.dates import add_months
+from app.services import exchange_rates as rates
 
 TODAY = date.today()
 

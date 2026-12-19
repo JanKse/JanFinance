@@ -4,9 +4,9 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
 
-from app import rates
-from app.db import make_engine
+from app.database import make_engine
 from app.main import create_app
+from app.services import exchange_rates as rates
 
 
 @pytest.fixture(autouse=True)

@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from app.subscriptions import next_date
+from app.dates import next_date
 
 
 @pytest.mark.parametrize(

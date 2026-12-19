@@ -4,8 +4,8 @@ from io import BytesIO
 import pytest
 from sqlalchemy.orm import Session
 
-from app import rates
 from app.models import Currency, ExchangeRate
+from app.services import exchange_rates as rates
 
 # Kept from import time, because conftest replaces it in every test.
 REAL_FETCH = rates.fetch

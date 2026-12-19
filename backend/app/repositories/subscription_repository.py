@@ -2,8 +2,8 @@ from datetime import date
 
 from sqlalchemy import select
 
-from ..models import Subscription, SubscriptionPayment
-from .base import Repository
+from app.models import Subscription, SubscriptionPayment
+from app.repositories.base import Repository
 
 
 class SubscriptionRepository(Repository[Subscription]):

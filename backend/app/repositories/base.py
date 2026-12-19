@@ -1,6 +1,6 @@
 from sqlalchemy.orm import Session
 
-from ..db import Base
+from app.database import Base
 
 
 class Repository[M: Base]:

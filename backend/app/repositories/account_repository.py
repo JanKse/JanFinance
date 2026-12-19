@@ -2,9 +2,9 @@ from datetime import date
 
 from sqlalchemy import case, func, or_, select
 
-from ..models import Account, Transaction, TransactionType
-from .base import Repository
-from .transactions import touches
+from app.models import Account, Transaction, TransactionType
+from app.repositories.base import Repository
+from app.repositories.transaction_repository import touches
 
 
 class AccountRepository(Repository[Account]):

@@ -5,34 +5,18 @@ Only the currency pair is sent out, never amounts or any other data.
 
 from datetime import date as Date
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Annotated
 from urllib.request import Request as HttpRequest
 from urllib.request import urlopen
 
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import TypeAdapter
 from sqlalchemy.orm import Session
 
-from .db import get_session
-from .models import Currency, ExchangeRate
-from .repositories import RateRepository
+from app.errors import UnavailableError
+from app.models import Currency, ExchangeRate
+from app.repositories import RateRepository
+from app.schemas.rate import PublishedRate
 
 URL = "https://api.frankfurter.dev/v2/providers/ecb/rates?base=EUR&quotes=CZK"
-
-router = APIRouter(prefix="/api/rates", tags=["rates"])
-
-
-class RateOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    date: Date
-    czk_per_eur: float
-
-
-class PublishedRate(BaseModel):
-    """One item of the API response."""
-
-    date: Date
-    rate: float = Field(gt=0, allow_inf_nan=False)
 
 
 def fetch() -> tuple[Date, float]:
@@ -53,8 +37,8 @@ def current_rate(session: Session) -> ExchangeRate:
         published, rate = fetch()
     except (OSError, ValueError, LookupError) as error:
         if latest is None:
-            raise HTTPException(
-                503, "Kurz EUR/CZK sa nepodarilo stiahnuť a žiadny nie je uložený."
+            raise UnavailableError(
+                "Kurz EUR/CZK sa nepodarilo stiahnuť a žiadny nie je uložený."
             ) from error
         return latest
     row = rates.save(ExchangeRate(fetched_on=today, date=published, czk_per_eur=rate))
@@ -80,8 +64,3 @@ class Converter:
 
     def to_eur(self, amount: int, source: Currency) -> int:
         return self.convert(amount, source, Currency.EUR)
-
-
-@router.get("/eur-czk")
-def get_rate(session: Annotated[Session, Depends(get_session)]) -> RateOut:
-    return RateOut.model_validate(current_rate(session))

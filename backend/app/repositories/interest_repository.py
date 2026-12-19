@@ -2,8 +2,8 @@ from datetime import date
 
 from sqlalchemy import select
 
-from ..models import InterestPosting
-from .base import Repository
+from app.models import InterestPosting
+from app.repositories.base import Repository
 
 
 class InterestRepository(Repository[InterestPosting]):

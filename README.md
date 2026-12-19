@@ -9,7 +9,7 @@ Treba [uv](https://docs.astral.sh/uv/) a Node.js. Backend a frontend bežia kaž
 ```powershell
 cd backend
 uv sync
-uv run uvicorn app.main:app --port 8010 --reload
+uv run python main.py
 ```
 
 ```powershell
@@ -26,11 +26,29 @@ Všetko je v súbore `backend/janfinance.db`, ktorý sa do gitu neukladá. Zálo
 
 Aplikácia nemá prihlasovanie, preto má bežať len na tomto počítači. Von sa pýta jedine na kurz EUR/CZK (Frankfurter API, kurz ECB).
 
-## Testy
+## Štruktúra backendu
+
+- `app/routers`: endpointy API
+- `app/schemas`: vstupy a výstupy API v Pydanticu
+- `app/services`: výpočty a pravidlá (úroky, ciele, projekcia, kurz)
+- `app/repositories`: dopyty do databázy
+- `app/models`: tabuľky v SQLAlchemy
+- `alembic`: migrácie databázy
+
+Migrácie sa pri štarte backendu spustia samy. Po zmene tabuliek vytvor novú v priečinku `backend`:
+
+```powershell
+uv run alembic revision --autogenerate -m "short description"
+```
+
+## Testy a kontroly
 
 ```powershell
 cd backend
 uv run pytest
+uv run ruff format
+uv run ruff check
+uv run ty check
 ```
 
 ```powershell

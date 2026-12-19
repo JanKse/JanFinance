@@ -1,13 +1,16 @@
 """Database queries. Repositories never commit, the caller decides what belongs together."""
 
-from .accounts import AccountRepository
-from .cars import CarCostRepository, CarRepository
-from .goals import GoalRepository
-from .interest import InterestRepository
-from .plan import PlanRepository
-from .rates import RateRepository
-from .subscriptions import SubscriptionPaymentRepository, SubscriptionRepository
-from .transactions import TransactionRepository
+from app.repositories.account_repository import AccountRepository
+from app.repositories.car_repository import CarCostRepository, CarRepository
+from app.repositories.goal_repository import GoalRepository
+from app.repositories.interest_repository import InterestRepository
+from app.repositories.plan_repository import PlanRepository
+from app.repositories.rate_repository import RateRepository
+from app.repositories.subscription_repository import (
+    SubscriptionPaymentRepository,
+    SubscriptionRepository,
+)
+from app.repositories.transaction_repository import TransactionRepository
 
 __all__ = [
     "AccountRepository",

@@ -1,50 +1,22 @@
 """Overall summary in euros. CZK amounts are converted at today's rate."""
 
 from datetime import date as Date
-from typing import Annotated
 
-from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from .accounts import AccountOut
-from .accounts import to_out as account_out
-from .db import get_session
-from .goals import GoalOut, all_goals
-from .models import TransactionType
-from .rates import Converter, RateOut
-from .repositories import AccountRepository, SubscriptionRepository, TransactionRepository
-from .savings import InterestOut, month_end, pending_interest
-from .subscriptions import SubscriptionOut
-from .subscriptions import to_out as subscription_out
-
-router = APIRouter(prefix="/api/overview", tags=["overview"])
+from app.dates import month_end
+from app.models import TransactionType
+from app.repositories import AccountRepository, SubscriptionRepository, TransactionRepository
+from app.schemas.overview import AccountOverview, Overview, PendingInterest
+from app.schemas.rate import RateOut
+from app.services.accounts import account_out
+from app.services.exchange_rates import Converter
+from app.services.goals import all_goals
+from app.services.interest import pending_interest
+from app.services.subscriptions import subscription_out
 
 
-class AccountOverview(AccountOut):
-    balance_eur: int
-
-
-class PendingInterest(InterestOut):
-    account_id: int
-
-
-class Overview(BaseModel):
-    total_eur: int
-    rate: RateOut | None = Field(description="Rate used, null if nothing is in CZK")
-    accounts: list[AccountOverview]
-    month_income_eur: int
-    month_expenses_eur: int
-    month_car_eur: int
-    subscriptions_eur: int = Field(description="Monthly total of active subscriptions")
-    due_subscriptions: list[SubscriptionOut] = Field(description="Payments to confirm")
-    pending_interest: list[PendingInterest] = Field(description="Interest to confirm")
-    goals: list[GoalOut]
-
-
-@router.get("")
-def get_overview(session: Annotated[Session, Depends(get_session)]) -> Overview:
-    today = Date.today()
+def build_overview(session: Session, today: Date) -> Overview:
     converter = Converter(session)
     rows = AccountRepository(session).all()
     currencies = {row.id: row.currency for row in rows}

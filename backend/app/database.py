@@ -3,12 +3,16 @@
 import os
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Annotated
 
-from fastapi import HTTPException, Request
+from alembic import command
+from alembic.config import Config
+from fastapi import Depends, Request
 from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Session
 
-DEFAULT_PATH = Path(__file__).resolve().parent.parent / "janfinance.db"
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+DEFAULT_PATH = BACKEND_DIR / "janfinance.db"
 
 
 class Base(DeclarativeBase):
@@ -33,7 +37,12 @@ def get_session(request: Request) -> Iterator[Session]:
         yield session
 
 
-def found[T](row: T | None, message: str) -> T:
-    if row is None:
-        raise HTTPException(404, message)
-    return row
+SessionDep = Annotated[Session, Depends(get_session)]
+
+
+def upgrade_database(engine: Engine) -> None:
+    """Applies pending Alembic migrations, creating the tables in a new database."""
+    config = Config(BACKEND_DIR / "alembic.ini")
+    with engine.begin() as connection:
+        config.attributes["connection"] = connection
+        command.upgrade(config, "head")

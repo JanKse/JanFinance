@@ -3,8 +3,8 @@ from datetime import date
 
 from sqlalchemy import ColumnElement, func, or_, select
 
-from ..models import CarCost, Transaction, TransactionType
-from .base import Repository
+from app.models import CarCost, Transaction, TransactionType
+from app.repositories.base import Repository
 
 
 def touches(account_id: int) -> ColumnElement[bool]:

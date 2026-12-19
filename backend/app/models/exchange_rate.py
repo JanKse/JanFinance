@@ -2,7 +2,7 @@ from datetime import date as Date
 
 from sqlalchemy.orm import Mapped, mapped_column
 
-from ..db import Base
+from app.database import Base
 
 
 class ExchangeRate(Base):

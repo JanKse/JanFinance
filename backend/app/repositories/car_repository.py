@@ -1,7 +1,7 @@
 from sqlalchemy import select
 
-from ..models import Car, CarCost, Transaction
-from .base import Repository
+from app.models import Car, CarCost, Transaction
+from app.repositories.base import Repository
 
 
 class CarRepository(Repository[Car]):

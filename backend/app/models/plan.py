@@ -1,7 +1,7 @@
 from sqlalchemy import ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column
 
-from ..db import Base
+from app.database import Base
 
 
 class Plan(Base):

@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Personal finance tracking API"
 requires-python = ">=3.12"
 dependencies = [
+    "alembic>=1.20.1",
     "fastapi>=0.168.3",
     "pydantic>=2.14.4",
     "sqlalchemy>=2.1.10",
@@ -30,3 +31,7 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.isort]
+# The local alembic folder only holds migrations.
+known-third-party = ["alembic"]

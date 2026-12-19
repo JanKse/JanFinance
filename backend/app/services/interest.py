@@ -3,35 +3,19 @@
 The app only suggests it. It is recorded once confirmed, with a corrected amount if needed.
 """
 
-from calendar import monthrange
 from datetime import date as Date
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from .db import found, get_session
-from .models import Account, AccountKind, InterestPosting, TransactionType
-from .repositories import AccountRepository, InterestRepository, TransactionRepository
-from .transactions import TransactionIn, TransactionOut, add_transaction
-
-router = APIRouter(prefix="/api/accounts/{id}/interest", tags=["interest"])
-Db = Annotated[Session, Depends(get_session)]
-
-
-class InterestOut(BaseModel):
-    month: Date = Field(description="First day of the month")
-    gross: int
-    tax: int
-    net: int
-
-
-class InterestIn(BaseModel):
-    month: Date
-    net: int | None = Field(None, gt=0, description="Credited amount, defaults to the suggestion")
+from app.dates import month_end
+from app.errors import ConflictError, found
+from app.models import Account, AccountKind, InterestPosting, Transaction, TransactionType
+from app.repositories import AccountRepository, InterestRepository, TransactionRepository
+from app.schemas.interest import InterestIn, InterestOut
+from app.schemas.transaction import TransactionIn
+from app.services.transactions import add_transaction
 
 
 def cents(value: Decimal) -> int:
@@ -43,10 +27,6 @@ def after_tax(gross: Decimal, tax_rate: float) -> tuple[int, int, int]:
     total = cents(gross)
     tax = cents(total * Decimal(str(tax_rate)) / 100)
     return total, tax, total - tax
-
-
-def month_end(day: Date) -> Date:
-    return day.replace(day=monthrange(day.year, day.month)[1])
 
 
 def pending_interest(session: Session, account: Account, today: Date) -> list[InterestOut]:
@@ -79,19 +59,12 @@ def savings_step(balance: int, account: Account) -> int:
     return balance + after_tax(gross, account.tax_rate)[2] + account.monthly_deposit
 
 
-@router.get("")
-def list_pending(id: int, session: Db) -> list[InterestOut]:
-    account = found(AccountRepository(session).get(id), "Účet neexistuje.")
-    return pending_interest(session, account, Date.today())
-
-
-@router.post("", status_code=201)
-def post_interest(id: int, body: InterestIn, session: Db) -> TransactionOut:
+def credit_interest(session: Session, id: int, body: InterestIn) -> Transaction:
     account = found(AccountRepository(session).get(id), "Účet neexistuje.")
     month = body.month.replace(day=1)
     pending = {row.month: row for row in pending_interest(session, account, Date.today())}
     if month not in pending:
-        raise HTTPException(409, "Za tento mesiac nie je čo pripísať.")
+        raise ConflictError("Za tento mesiac nie je čo pripísať.")
     transaction = add_transaction(
         session,
         TransactionIn(
@@ -107,4 +80,4 @@ def post_interest(id: int, body: InterestIn, session: Db) -> TransactionOut:
         InterestPosting(transaction_id=transaction.id, account_id=id, month=month)
     )
     session.commit()
-    return TransactionOut.model_validate(transaction)
+    return transaction

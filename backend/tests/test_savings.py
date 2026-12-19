@@ -3,7 +3,7 @@ from datetime import date
 from sqlalchemy.orm import Session
 
 from app.models import Account
-from app.savings import pending_interest
+from app.services.interest import pending_interest
 
 
 def pending(api, id, today):

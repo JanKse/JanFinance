@@ -1,13 +1,13 @@
 """Database tables. Importing this package registers all of them in Base.metadata."""
 
-from .account import Account, AccountKind, Currency
-from .car import Car, CarCost, CarCostKind
-from .exchange_rate import ExchangeRate
-from .goal import Goal
-from .interest import InterestPosting
-from .plan import Plan
-from .subscription import Subscription, SubscriptionPayment
-from .transaction import Transaction, TransactionType
+from app.models.account import Account, AccountKind, Currency
+from app.models.car import Car, CarCost, CarCostKind
+from app.models.exchange_rate import ExchangeRate
+from app.models.goal import Goal
+from app.models.interest import InterestPosting
+from app.models.plan import Plan
+from app.models.subscription import Subscription, SubscriptionPayment
+from app.models.transaction import Transaction, TransactionType
 
 __all__ = [
     "Account",

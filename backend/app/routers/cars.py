@@ -1,0 +1,51 @@
+from fastapi import APIRouter
+
+from app.database import SessionDep
+from app.errors import found
+from app.models import Car
+from app.repositories import CarCostRepository, CarRepository
+from app.schemas.car import CarCostIn, CarCostOut, CarIn, CarOut
+from app.services.cars import add_car_cost, cost_out
+
+router = APIRouter(prefix="/api/cars", tags=["cars"])
+
+
+@router.get("")
+def list_cars(session: SessionDep) -> list[CarOut]:
+    return [CarOut.model_validate(car) for car in CarRepository(session).all()]
+
+
+@router.post("", status_code=201)
+def create_car(body: CarIn, session: SessionDep) -> CarOut:
+    car = CarRepository(session).add(Car(**body.model_dump()))
+    session.commit()
+    return CarOut.model_validate(car)
+
+
+@router.put("/{id}")
+def update_car(id: int, body: CarIn, session: SessionDep) -> CarOut:
+    car = found(CarRepository(session).get(id), "Auto neexistuje.")
+    for name, value in body.model_dump().items():
+        setattr(car, name, value)
+    session.commit()
+    return CarOut.model_validate(car)
+
+
+@router.delete("/{id}", status_code=204)
+def delete_car(id: int, session: SessionDep) -> None:
+    """Car expenses stay among the transactions."""
+    cars = CarRepository(session)
+    cars.delete(found(cars.get(id), "Auto neexistuje."))
+    session.commit()
+
+
+@router.get("/{id}/costs")
+def list_costs(id: int, session: SessionDep) -> list[CarCostOut]:
+    found(CarRepository(session).get(id), "Auto neexistuje.")
+    rows = CarCostRepository(session).for_car(id)
+    return [cost_out(transaction, cost) for transaction, cost in rows]
+
+
+@router.post("/{id}/costs", status_code=201)
+def create_cost(id: int, body: CarCostIn, session: SessionDep) -> CarCostOut:
+    return add_car_cost(session, id, body)

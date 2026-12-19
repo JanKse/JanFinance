@@ -1,6 +1,6 @@
 from sqlalchemy.orm import Session
 
-from ..models import Plan
+from app.models import Plan
 
 
 class PlanRepository:
