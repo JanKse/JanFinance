@@ -2,10 +2,12 @@ import { useSyncExternalStore } from 'react'
 import { cn } from '@/lib/utils'
 import { Accounts } from '@/views/Accounts'
 import { Overview } from '@/views/Overview'
+import { Transactions } from '@/views/Transactions'
 
 const VIEWS = [
   ['prehlad', 'Prehľad', Overview],
   ['ucty', 'Účty', Accounts],
+  ['transakcie', 'Transakcie', Transactions],
 ] as const
 
 const onHash = (listener: () => void) => {
