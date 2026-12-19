@@ -3,7 +3,8 @@
 from datetime import date as Date
 from datetime import datetime
 
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import ForeignKey
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
 
@@ -36,6 +37,27 @@ class PortfolioPosition(Base):
     cost: Mapped[int | None]
     unrealized_pnl: Mapped[int | None]
     fx_rate_to_base: Mapped[float]
+    # Loaded together with the position, async sessions cannot do it on access.
+    lots: Mapped[list["PortfolioLot"]] = relationship(
+        lazy="selectin", order_by="(PortfolioLot.opened_on, PortfolioLot.id)", passive_deletes=True
+    )
+
+
+class PortfolioLot(Base):
+    """One purchase (or short sale) that is still open."""
+
+    __tablename__ = "portfolio_lots"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    position_id: Mapped[int] = mapped_column(
+        ForeignKey("portfolio_positions.id", ondelete="CASCADE"), index=True
+    )
+    opened_on: Mapped[Date | None]
+    quantity: Mapped[float]
+    open_price: Mapped[float | None]
+    value: Mapped[int]
+    cost: Mapped[int | None]
+    unrealized_pnl: Mapped[int | None]
 
 
 class PortfolioDeposit(Base):

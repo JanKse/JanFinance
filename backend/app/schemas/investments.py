@@ -11,6 +11,22 @@ class CurrencyRate(BaseModel):
     per_eur: float
 
 
+class LotOut(BaseModel):
+    acquired_on: Date | None = Field(description="Trade date")
+    quantity: float
+    open_price: float | None = Field(description="Purchase price of one unit, in whole units")
+    value: int
+    value_eur: int
+    cost: int | None
+    unrealized_pnl: int | None
+    unrealized_pnl_eur: int | None
+    tax_free_on: Date | None = Field(
+        description="First day when a sale passes the Slovak one year time test. "
+        "Null if the test does not apply (options, short positions) or the date is unknown"
+    )
+    days_left: int | None = Field(description="Days to tax_free_on, 0 when it has passed")
+
+
 class PositionOut(BaseModel):
     symbol: str
     description: str
@@ -24,6 +40,12 @@ class PositionOut(BaseModel):
     cost: int | None
     unrealized_pnl: int | None
     unrealized_pnl_eur: int | None
+    tax_free_quantity: float | None = Field(
+        description="How much has passed the time test, null if it does not apply or is unknown"
+    )
+    lots: list[LotOut] = Field(
+        description="Oldest first, empty if the Flex Query does not contain them"
+    )
 
 
 class PortfolioPoint(BaseModel):

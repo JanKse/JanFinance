@@ -1,13 +1,14 @@
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from io import BytesIO
 from urllib.error import URLError
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from app.models import PortfolioSync
+from app.dates import add_months
+from app.models import PortfolioLot, PortfolioSync
 from app.services import flex
-from app.services.investments import is_due
+from app.services.investments import is_due, tax_free_on
 
 STARTED = (
     b"<FlexStatementResponse><Status>Success</Status><ReferenceCode>77</ReferenceCode>"
@@ -190,7 +191,7 @@ def test_log_has_no_token_or_amounts(api, ibkr, caplog):
     api.post("/api/investments/refresh")
     assert "not ready yet (code 1019)" in caplog.text
     assert (
-        "Investments downloaded: 1 position rows, no deposits, 2 days up to 2026-12-18"
+        "Investments downloaded: 1 position rows, 2 lots, no deposits, 2 days up to 2026-12-18"
         in caplog.text
     )
     assert "IBKR SendRequest failed: URLError" in caplog.text
@@ -279,3 +280,82 @@ def test_no_deposits_in_the_period(api, ibkr):
     ibkr(STARTED, statement(values, cash=cash(deposit("20261103", "1000"))))
     result = api.post("/api/investments/refresh").json()["portfolio"]["performance"]
     assert (result["gain"], result["time_weighted_percent"]) == (100_00, 10.0)
+
+
+def holding(level: str, quantity: str, opened="", symbol="VWCE", category="STK") -> str:
+    row = {
+        "symbol": symbol,
+        "assetCategory": category,
+        "conid": symbol,
+        "currency": "USD",
+        "fxRateToBase": "0.8",
+        "position": quantity,
+        "markPrice": "10",
+        "positionValue": str(float(quantity) * 10),
+        "openPrice": "8",
+        "costBasisMoney": str(float(quantity) * 8),
+        "fifoPnlUnrealized": str(float(quantity) * 2),
+        "openDateTime": opened,
+        "levelOfDetail": level,
+    }
+    return f"<OpenPosition {' '.join(f'{k}="{v}"' for k, v in row.items())} />"
+
+
+def test_lots_and_time_test(api, ibkr):
+    today = date.today()
+    passed = add_months(today, -12) - timedelta(days=1)
+    recent = today - timedelta(days=10)
+    rows = (
+        holding("SUMMARY", "5.5")
+        + holding("LOT", "1.5", f"{recent:%Y%m%d};153000")
+        + holding("LOT", "4", f"{passed:%Y-%m-%d}, 15:30:00")
+        + holding("SUMMARY", "-2", symbol="C100", category="OPT")
+        + holding("LOT", "-2", f"{passed:%Y%m%d}", symbol="C100", category="OPT")
+        + holding("SUMMARY", "-1", symbol="SHORT")
+        + holding("LOT", "-1", f"{passed:%Y%m%d}", symbol="SHORT")
+    )
+    ibkr(STARTED, statement(value("20261218", 1000), rows))
+    option, short, etf = api.post("/api/investments/refresh").json()["portfolio"]["positions"]
+    assert (etf["quantity"], etf["tax_free_quantity"]) == (5.5, 4)
+    free_on = add_months(recent, 12) + timedelta(days=1)
+    assert etf["lots"] == [
+        {
+            "acquired_on": passed.isoformat(),
+            "quantity": 4,
+            "open_price": 8,
+            "value": 40_00,
+            "value_eur": 32_00,
+            "cost": 32_00,
+            "unrealized_pnl": 8_00,
+            "unrealized_pnl_eur": 6_40,
+            "tax_free_on": (add_months(passed, 12) + timedelta(days=1)).isoformat(),
+            "days_left": 0,
+        },
+        {
+            "acquired_on": recent.isoformat(),
+            "quantity": 1.5,
+            "open_price": 8,
+            "value": 15_00,
+            "value_eur": 12_00,
+            "cost": 12_00,
+            "unrealized_pnl": 3_00,
+            "unrealized_pnl_eur": 2_40,
+            "tax_free_on": free_on.isoformat(),
+            "days_left": (free_on - today).days,
+        },
+    ]
+    for row in (option, short):
+        assert (row["tax_free_quantity"], len(row["lots"])) == (None, 1)
+        assert (row["lots"][0]["tax_free_on"], row["lots"][0]["days_left"]) == (None, None)
+
+    # A statement with summaries only replaces them, nothing old stays.
+    ibkr(STARTED, statement(value("20261218", 1000), holding("SUMMARY", "5.5")))
+    (etf,) = api.post("/api/investments/refresh").json()["portfolio"]["positions"]
+    assert (etf["lots"], etf["tax_free_quantity"]) == ([], None)
+
+
+def test_time_test_needs_more_than_a_year():
+    lot = PortfolioLot(opened_on=date(2025, 3, 10), quantity=1)
+    assert tax_free_on(lot, "STK") == date(2026, 3, 11)
+    lot = PortfolioLot(opened_on=date(2024, 2, 29), quantity=1)
+    assert tax_free_on(lot, "STK") == date(2025, 3, 1)

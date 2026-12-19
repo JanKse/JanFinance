@@ -8,6 +8,7 @@ from app.models.interest import InterestPosting
 from app.models.plan import IncomeMethod, Plan
 from app.models.portfolio import (
     PortfolioDeposit,
+    PortfolioLot,
     PortfolioPosition,
     PortfolioSync,
     PortfolioValue,
@@ -28,6 +29,7 @@ __all__ = [
     "InterestPosting",
     "Plan",
     "PortfolioDeposit",
+    "PortfolioLot",
     "PortfolioPosition",
     "PortfolioSync",
     "PortfolioValue",

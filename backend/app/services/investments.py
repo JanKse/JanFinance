@@ -4,20 +4,29 @@ import asyncio
 import logging
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
+from datetime import date as Date
 from decimal import ROUND_HALF_UP, Decimal
 from itertools import pairwise
 
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.config import FlexSettings
+from app.dates import add_months
 from app.errors import AppError, ConflictError
-from app.models import PortfolioDeposit, PortfolioPosition, PortfolioSync, PortfolioValue
+from app.models import (
+    PortfolioDeposit,
+    PortfolioLot,
+    PortfolioPosition,
+    PortfolioSync,
+    PortfolioValue,
+)
 from app.repositories import PortfolioRepository
 from app.schemas.flex import FlexPosition, FlexStatement
 from app.schemas.investments import (
     CurrencyRate,
     DepositOut,
     Investments,
+    LotOut,
     Performance,
     Portfolio,
     PortfolioPoint,
@@ -44,8 +53,28 @@ def hundredths(value: Decimal) -> int:
     return int((value * 100).quantize(Decimal(1), ROUND_HALF_UP))
 
 
-def merge_lots(rows: list[FlexPosition]) -> PortfolioPosition:
-    """One position from all its lots."""
+def optional_hundredths(value: Decimal | None) -> int | None:
+    return None if value is None else hundredths(value)
+
+
+def key(row: FlexPosition) -> tuple[str, str]:
+    """Identifies the security."""
+    return row.conid or row.symbol, row.currency
+
+
+def stored_lot(row: FlexPosition) -> PortfolioLot:
+    return PortfolioLot(
+        opened_on=row.openDateTime,
+        quantity=float(row.position),
+        open_price=None if row.openPrice is None else float(row.openPrice),
+        value=hundredths(row.positionValue),
+        cost=optional_hundredths(row.costBasisMoney),
+        unrealized_pnl=optional_hundredths(row.fifoPnlUnrealized),
+    )
+
+
+def stored_position(rows: list[FlexPosition], lots: list[FlexPosition]) -> PortfolioPosition:
+    """The rows are a single summary, or all lots if the statement has no summaries."""
     first = rows[0]
     costs = [row.costBasisMoney for row in rows if row.costBasisMoney is not None]
     pnls = [row.fifoPnlUnrealized for row in rows if row.fifoPnlUnrealized is not None]
@@ -62,6 +91,7 @@ def merge_lots(rows: list[FlexPosition]) -> PortfolioPosition:
         cost=hundredths(sum(costs, Decimal(0))) if len(costs) == len(rows) else None,
         unrealized_pnl=hundredths(sum(pnls, Decimal(0))) if len(pnls) == len(rows) else None,
         fx_rate_to_base=float(first.fxRateToBase),
+        lots=[stored_lot(row) for row in lots],
     )
 
 
@@ -69,9 +99,12 @@ async def save_statement(
     session: AsyncSession, statement: FlexStatement, state: PortfolioSync
 ) -> None:
     repository = PortfolioRepository(session)
-    lots: dict[tuple[str, str], list[FlexPosition]] = defaultdict(list)
+    positions: dict[tuple[str, str], list[FlexPosition]] = defaultdict(list)
     for row in statement.positions:
-        lots[row.conid or row.symbol, row.currency].append(row)
+        positions[key(row)].append(row)
+    lots: dict[tuple[str, str], list[FlexPosition]] = defaultdict(list)
+    for row in statement.lots:
+        lots[key(row)].append(row)
     await repository.save(
         [
             PortfolioValue(
@@ -82,7 +115,7 @@ async def save_statement(
             )
             for value in statement.values
         ],
-        [merge_lots(rows) for rows in lots.values()],
+        [stored_position(rows, lots[id]) for id, rows in positions.items()],
     )
     if statement.deposits is None:
         # Later deposits would be missing, so the older ones are useless for the return.
@@ -127,8 +160,9 @@ async def sync(session: AsyncSession) -> None:
         state.succeeded_at, state.error = now(), None
         await session.commit()
         logger.info(
-            "Investments downloaded: %d position rows, %s deposits, %d days up to %s",
+            "Investments downloaded: %d position rows, %d lots, %s deposits, %d days up to %s",
             len(statement.positions),
+            len(statement.lots),
             "no" if statement.deposits is None else len(statement.deposits),
             len(statement.values),
             max(value.reportDate for value in statement.values),
@@ -212,7 +246,63 @@ def performance(
     )
 
 
-async def build_portfolio(session: AsyncSession) -> Portfolio | None:
+def tax_free_on(lot: PortfolioLot, category: str) -> Date | None:
+    """Slovak income tax act 595/2003, section 9 (1) k): securities traded on a regulated market
+    are exempt after one year from their acquisition. Derivatives are not securities.
+
+    The act also needs the security to be listed for over a year, which IBKR does not report.
+    """
+    if category != "STK" or lot.quantity <= 0 or lot.opened_on is None:
+        return None
+    return add_months(lot.opened_on, 12) + timedelta(days=1)
+
+
+def position_out(
+    row: PortfolioPosition, base: str, converter: Converter, today: Date
+) -> PositionOut:
+    def eur(amount: int) -> int:
+        in_base = Decimal(amount) * Decimal(str(row.fx_rate_to_base))
+        return converter.to_eur(int(in_base.quantize(Decimal(1), ROUND_HALF_UP)), base)
+
+    lots = []
+    for lot in row.lots:
+        free_on = tax_free_on(lot, row.category)
+        lots.append(
+            LotOut(
+                acquired_on=lot.opened_on,
+                quantity=lot.quantity,
+                open_price=lot.open_price,
+                value=lot.value,
+                value_eur=eur(lot.value),
+                cost=lot.cost,
+                unrealized_pnl=lot.unrealized_pnl,
+                unrealized_pnl_eur=None if lot.unrealized_pnl is None else eur(lot.unrealized_pnl),
+                tax_free_on=free_on,
+                days_left=None if free_on is None else max((free_on - today).days, 0),
+            )
+        )
+    known = bool(lots) and all(lot.tax_free_on is not None for lot in lots)
+    return PositionOut(
+        symbol=row.symbol,
+        description=row.description,
+        category=row.category,
+        isin=row.isin,
+        currency=row.currency,
+        quantity=row.quantity,
+        price=row.price,
+        value=row.value,
+        value_eur=eur(row.value),
+        cost=row.cost,
+        unrealized_pnl=row.unrealized_pnl,
+        unrealized_pnl_eur=None if row.unrealized_pnl is None else eur(row.unrealized_pnl),
+        tax_free_quantity=sum(lot.quantity for lot in lots if lot.days_left == 0)
+        if known
+        else None,
+        lots=lots,
+    )
+
+
+async def build_portfolio(session: AsyncSession, today: Date) -> Portfolio | None:
     repository = PortfolioRepository(session)
     latest = await repository.latest()
     if latest is None:
@@ -225,10 +315,6 @@ async def build_portfolio(session: AsyncSession) -> Portfolio | None:
     if state is not None and state.deposits_since is not None:
         known = [value for value in history if value.date >= state.deposits_since]
 
-    def position_eur(amount: int, row: PortfolioPosition) -> int:
-        in_base = Decimal(amount) * Decimal(str(row.fx_rate_to_base))
-        return converter.to_eur(int(in_base.quantize(Decimal(1), ROUND_HALF_UP)), base)
-
     return Portfolio(
         date=latest.date,
         currency=base,
@@ -238,23 +324,7 @@ async def build_portfolio(session: AsyncSession) -> Portfolio | None:
         cash_eur=converter.to_eur(latest.cash, base),
         rate=CurrencyRate.model_validate(converter.rates[base]) if converter.rates else None,
         positions=[
-            PositionOut(
-                symbol=row.symbol,
-                description=row.description,
-                category=row.category,
-                isin=row.isin,
-                currency=row.currency,
-                quantity=row.quantity,
-                price=row.price,
-                value=row.value,
-                value_eur=position_eur(row.value, row),
-                cost=row.cost,
-                unrealized_pnl=row.unrealized_pnl,
-                unrealized_pnl_eur=None
-                if row.unrealized_pnl is None
-                else position_eur(row.unrealized_pnl, row),
-            )
-            for row in await repository.positions()
+            position_out(row, base, converter, today) for row in await repository.positions()
         ],
         performance=performance(known, await repository.deposits(known[0].date)) if known else None,
         history=[PortfolioPoint.model_validate(value) for value in history],
@@ -270,5 +340,5 @@ async def build_investments(session: AsyncSession) -> Investments:
         if state is not None and state.succeeded_at is not None
         else None,
         error=state.error if state is not None else None,
-        portfolio=await build_portfolio(session),
+        portfolio=await build_portfolio(session, datetime.now().date()),
     )

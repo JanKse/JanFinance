@@ -109,9 +109,13 @@ def parse(root: Element) -> FlexStatement:
         FlexPosition, "Open Positions", statements[0].iterfind("OpenPositions/OpenPosition")
     )
     # With both levels selected, every lot is also included in its summary row.
+    lots = [row for row in positions if row.levelOfDetail.upper() == "LOT"]
     summaries = [row for row in positions if row.levelOfDetail.upper() == "SUMMARY"]
     return FlexStatement(
-        values=values, positions=summaries or positions, deposits=parse_deposits(statements[0])
+        values=values,
+        positions=summaries or positions,
+        lots=lots,
+        deposits=parse_deposits(statements[0]),
     )
 
 

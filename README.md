@@ -65,11 +65,13 @@ Aplikácia si raz denne stiahne pozície a hodnotu portfólia cez IBKR Flex Web 
 1. V IBKR Client Portal otvor Performance & Reports, potom Flex Queries.
 2. Vytvor Activity Flex Query pre jeden účet so sekciami:
    - Net Asset Value (NAV) in Base: Currency, Report Date, Cash, Total
-   - Open Positions (úroveň Summary): Symbol, Description, Asset Class, Conid, ISIN, Currency, FX Rate to Base, Quantity, Mark Price, Position Value, Cost Basis Money, FIFO Unrealized P/L
+   - Open Positions (úrovne Summary aj Lot): Symbol, Description, Asset Class, Conid, ISIN, Currency, FX Rate to Base, Quantity, Mark Price, Position Value, Cost Basis Money, FIFO Unrealized P/L, Open Price, Open Date Time, Level of Detail
    - Cash Transactions (nepovinná): typ Deposits & Withdrawals, polia Currency, FX Rate to Base, Report Date, Type, Amount, Level of Detail. Z nej sa počíta výnos očistený od vkladov.
 3. Nastav formát XML, obdobie Last 365 Calendar Days (z neho vznikne história) a dátum yyyyMMdd. Ulož a zapíš si Query ID.
 4. Vo Flex Web Service Configuration službu zapni a vygeneruj token. Predvolene platí len 6 hodín, vyber najdlhšiu platnosť.
 5. Skopíruj `backend/.env.example` do `backend/.env` a doplň token a Query ID. Súbor `.env` sa do gitu neukladá a token nikomu neposielaj.
+
+Z úrovne Lot vzniknú jednotlivé nákupy a slovenský časový test: akcie a ETF z regulovaného trhu sú pri predaji oslobodené po roku od nadobudnutia (§ 9 ods. 1 písm. k) zákona 595/2003). Ráta sa od dátumu obchodu. Zákon zároveň žiada, aby bol cenný papier prijatý na trh viac ako rok, to aplikácia nevie overiť. Na opcie sa test nevzťahuje.
 
 Názvy v IBKR sa môžu mierne líšiť. Ak vo výpise niečo chýba, aplikácia napíše, ktoré pole alebo sekcia to je.
 
