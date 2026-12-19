@@ -1,4 +1,5 @@
 from datetime import date as Date
+from decimal import Decimal
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,25 +9,36 @@ from app.errors import ConflictError, InvalidError, found
 from app.models import Account, AccountKind, Goal
 from app.repositories import AccountRepository, GoalRepository
 from app.schemas.goal import GoalIn, GoalOut
+from app.services.income import DepositShares, deposit_shares
 from app.services.interest import savings_step
 
 MAX_MONTHS = 600
 
 
-def reached_on(saved: int, target: int, account: Account, today: Date) -> Date | None:
+def reached_on(
+    saved: int, target: int, account: Account, share: Decimal, today: Date
+) -> Date | None:
+    """The share says how much of the planned deposit can be afforded."""
+    deposit = int(account.monthly_deposit * share)
     for month in range(MAX_MONTHS + 1):
         if saved >= target:
             return add_months(today, month)
-        saved = savings_step(saved, account)
+        saved = savings_step(saved, account, deposit)
     return None
 
 
-async def goal_out(session: AsyncSession, goal: Goal) -> GoalOut:
+async def goal_out(
+    session: AsyncSession, goal: Goal, shares: DepositShares | None = None
+) -> GoalOut:
     today = Date.today()
     accounts = AccountRepository(session)
     account = found(await accounts.get(goal.account_id), "Účet neexistuje.")
     saved = await accounts.balance(account, today)
-    reached = reached_on(saved, goal.target, account, today)
+    shares = shares or await deposit_shares(session, today)
+    reached = reached_on(saved, goal.target, account, shares.expected, today)
+    pessimistic = None
+    if shares.pessimistic is not None:
+        pessimistic = reached_on(saved, goal.target, account, shares.pessimistic, today)
     on_track = None
     if goal.deadline is not None:
         on_track = saved >= goal.target or (reached is not None and reached <= goal.deadline)
@@ -41,12 +53,17 @@ async def goal_out(session: AsyncSession, goal: Goal) -> GoalOut:
         remaining=max(goal.target - saved, 0),
         percent=round(min(max(saved, 0) / goal.target, 1) * 100, 1),
         reached_on=reached,
+        pessimistic_reached_on=pessimistic,
         on_track=on_track,
     )
 
 
 async def all_goals(session: AsyncSession) -> list[GoalOut]:
-    return [await goal_out(session, goal) for goal in await GoalRepository(session).all()]
+    goals = await GoalRepository(session).all()
+    if not goals:
+        return []
+    shares = await deposit_shares(session, Date.today())
+    return [await goal_out(session, goal, shares) for goal in goals]
 
 
 async def save_goal(session: AsyncSession, goal: Goal, body: GoalIn) -> GoalOut:

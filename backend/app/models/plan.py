@@ -1,7 +1,14 @@
+from enum import StrEnum
+
 from sqlalchemy import ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+
+
+class IncomeMethod(StrEnum):
+    priemer = "priemer"
+    median = "median"
 
 
 class Plan(Base):
@@ -13,3 +20,6 @@ class Plan(Base):
     main_account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"))
     monthly_income: Mapped[int]
     monthly_expenses: Mapped[int]
+    income_method: Mapped[IncomeMethod]
+    income_months: Mapped[int]
+    minimum_income: Mapped[int | None]

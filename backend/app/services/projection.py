@@ -1,4 +1,6 @@
-"""Monthly balance projection starting today, at today's exchange rate."""
+"""Monthly balance projection starting today, at today's exchange rate.
+
+The pessimistic scenario differs only in the income. Investments are not included."""
 
 from datetime import date as Date
 
@@ -9,6 +11,7 @@ from app.models import Plan
 from app.repositories import AccountRepository, SubscriptionRepository
 from app.schemas.projection import ProjectionPoint
 from app.services.exchange_rates import Converter
+from app.services.income import estimate_income, pessimistic_income
 from app.services.interest import savings_step
 
 
@@ -17,13 +20,14 @@ async def project(
 ) -> list[ProjectionPoint]:
     repository = AccountRepository(session)
     accounts = {account.id: account for account in await repository.all()}
+    estimate = await estimate_income(session, plan, today)
     converter = await Converter.load(session, (account.currency for account in accounts.values()))
     main = accounts[plan.main_account_id]
     balances = {id: await repository.balance(account, today) for id, account in accounts.items()}
 
     # Fixed monthly changes except interest and deposits, which savings_step handles.
     monthly = dict.fromkeys(accounts, 0)
-    monthly[main.id] += plan.monthly_income - plan.monthly_expenses
+    monthly[main.id] -= plan.monthly_expenses
     for subscription in await SubscriptionRepository(session).all(active_only=True):
         monthly[subscription.account_id] -= subscription.amount
     for account in accounts.values():
@@ -31,15 +35,31 @@ async def project(
             account.monthly_deposit, account.currency, main.currency
         )
 
-    points = []
-    for month in range(months + 1):
-        if month:
-            balances = {
-                id: savings_step(value, accounts[id]) + monthly[id]
-                for id, value in balances.items()
-            }
-        total = sum(converter.to_eur(v, accounts[id].currency) for id, v in balances.items())
-        points.append(
-            ProjectionPoint(date=add_months(today, month), total_eur=total, balances=balances)
+    def simulate(income: int) -> list[dict[int, int]]:
+        """Balances by account for today and every following month."""
+        change = {**monthly, main.id: monthly[main.id] + income}
+        result = [balances]
+        for _ in range(months):
+            result.append(
+                {
+                    id: savings_step(value, accounts[id]) + change[id]
+                    for id, value in result[-1].items()
+                }
+            )
+        return result
+
+    def total(balances: dict[int, int]) -> int:
+        return sum(converter.to_eur(v, accounts[id].currency) for id, v in balances.items())
+
+    expected = simulate(estimate.amount)
+    minimum = pessimistic_income(plan, estimate)
+    pessimistic = None if minimum is None else simulate(minimum)
+    return [
+        ProjectionPoint(
+            date=add_months(today, month),
+            total_eur=total(point),
+            pessimistic_total_eur=None if pessimistic is None else total(pessimistic[month]),
+            balances=point,
         )
-    return points
+        for month, point in enumerate(expected)
+    ]

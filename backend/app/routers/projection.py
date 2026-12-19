@@ -7,26 +7,27 @@ from app.database import SessionDep
 from app.errors import ConflictError, InvalidError, found
 from app.models import AccountKind
 from app.repositories import AccountRepository, PlanRepository
-from app.schemas.projection import PlanBody, ProjectionPoint
+from app.schemas.projection import PlanBody, PlanOut, ProjectionPoint
+from app.services.income import plan_out
 from app.services.projection import project
 
 router = APIRouter(prefix="/api", tags=["projection"])
 
 
 @router.get("/plan")
-async def get_plan(session: SessionDep) -> PlanBody | None:
+async def get_plan(session: SessionDep) -> PlanOut | None:
     plan = await PlanRepository(session).current()
-    return PlanBody.model_validate(plan) if plan else None
+    return await plan_out(session, plan, Date.today()) if plan else None
 
 
 @router.put("/plan")
-async def put_plan(body: PlanBody, session: SessionDep) -> PlanBody:
+async def put_plan(body: PlanBody, session: SessionDep) -> PlanOut:
     account = found(await AccountRepository(session).get(body.main_account_id), "Účet neexistuje.")
     if account.kind == AccountKind.sporiaci:
         raise InvalidError("Hlavný účet nemôže byť sporiaci.")
     plan = await PlanRepository(session).save(**body.model_dump())
     await session.commit()
-    return PlanBody.model_validate(plan)
+    return await plan_out(session, plan, Date.today())
 
 
 @router.get("/projection")
@@ -35,5 +36,5 @@ async def get_projection(
 ) -> list[ProjectionPoint]:
     plan = await PlanRepository(session).current()
     if plan is None:
-        raise ConflictError("Najprv nastav plán s hlavným účtom, príjmom a výdavkami.")
+        raise ConflictError("Najprv nastav plán s hlavným účtom a výdavkami.")
     return await project(session, plan, months, Date.today())

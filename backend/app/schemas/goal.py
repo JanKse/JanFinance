@@ -19,4 +19,7 @@ class GoalOut(GoalIn):
     remaining: int
     percent: float
     reached_on: Date | None = Field(description="Estimated completion, null if not within 50 years")
+    pessimistic_reached_on: Date | None = Field(
+        description="The same with the minimum income from the plan, null also if it is not set"
+    )
     on_track: bool | None = Field(description="Whether the deadline will be met, null without one")

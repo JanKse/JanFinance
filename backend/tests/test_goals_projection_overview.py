@@ -47,7 +47,7 @@ def test_projection(api, add_account):
         json={"name": "Netflix", "amount": 10_00, "account_id": main, "next_due": "2026-12-01"},
     )
     plan = {"main_account_id": main, "monthly_income": 2000_00, "monthly_expenses": 1500_00}
-    assert api.put("/api/plan", json=plan).json() == plan
+    assert plan.items() <= api.put("/api/plan", json=plan).json().items()
     points = api.get("/api/projection", params={"months": 2}).json()
     # Monthly +2000 -1500 -10 and a deposit of 2500 CZK = 100 EUR.
     assert [p["balances"][str(main)] for p in points] == [1000_00, 1390_00, 1780_00]

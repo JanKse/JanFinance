@@ -10,5 +10,5 @@ class PlanRepository:
     async def current(self) -> Plan | None:
         return await self.session.get(Plan, 1)
 
-    async def save(self, **values: int) -> Plan:
+    async def save(self, **values) -> Plan:
         return await self.session.merge(Plan(id=1, **values))

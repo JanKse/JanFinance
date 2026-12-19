@@ -3,7 +3,7 @@ from datetime import date
 
 from sqlalchemy import ColumnElement, func, or_, select
 
-from app.models import CarCost, Transaction, TransactionType
+from app.models import CarCost, InterestPosting, Transaction, TransactionType
 from app.repositories.base import Repository
 
 
@@ -58,7 +58,13 @@ class TransactionRepository(Repository[Transaction]):
         return {account_id: total for account_id, total in await self.session.execute(query)}
 
     async def monthly_totals(
-        self, type: TransactionType, since: date, until: date, *, car_only: bool = False
+        self,
+        type: TransactionType,
+        since: date,
+        until: date,
+        *,
+        car_only: bool = False,
+        with_interest: bool = True,
     ) -> dict[date, dict[int, int]]:
         """Like totals, for every month (its first day) with any transaction."""
         month = func.strftime("%Y-%m-01", Transaction.date)
@@ -69,6 +75,8 @@ class TransactionRepository(Repository[Transaction]):
         )
         if car_only:
             query = query.join(CarCost, CarCost.transaction_id == Transaction.id)
+        if not with_interest:
+            query = query.where(Transaction.id.not_in(select(InterestPosting.transaction_id)))
         totals: dict[date, dict[int, int]] = defaultdict(dict)
         for first_day, account_id, total in await self.session.execute(query):
             totals[date.fromisoformat(first_day)][account_id] = total

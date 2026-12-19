@@ -61,9 +61,10 @@ def monthly_interest(balance: int, account: Account) -> tuple[int, int, int]:
     return after_tax(gross, account.tax_rate)
 
 
-def savings_step(balance: int, account: Account) -> int:
-    """Balance a month later: average monthly interest after tax plus the planned deposit."""
-    return balance + monthly_interest(balance, account)[2] + account.monthly_deposit
+def savings_step(balance: int, account: Account, deposit: int | None = None) -> int:
+    """Balance a month later: average net interest plus the planned (or given) deposit."""
+    deposit = account.monthly_deposit if deposit is None else deposit
+    return balance + monthly_interest(balance, account)[2] + deposit
 
 
 async def project_interest(
