@@ -28,6 +28,14 @@ export function axisMoney(marks: number[], currency: string = 'EUR') {
 }
 export const num = (n: number, digits = 0) => n.toLocaleString('sk-SK', { maximumFractionDigits: digits })
 
+/** Shares of two amounts in percent with one decimal place, always 100 together. Null if a share would make no sense. */
+export function percentSplit(a: number, b: number): [number, number] | null {
+  if (a < 0 || b < 0 || a + b === 0) return null
+  const first = Math.round((a / (a + b)) * 1000) / 10
+  return [first, Math.round((100 - first) * 10) / 10]
+}
+export const share = (percent: number) => `${num(percent, 1)}\u00a0%`
+
 export function parseNumber(input: string): number | null {
   const s = input.replace(/\s|€|Kč/g, '').replace('−', '-')
   // "1.234" could mean either 1234 or 1,234, so ask instead of guessing.
