@@ -44,6 +44,15 @@ class TransactionRepository(Repository[Transaction]):
                 changes[t.date] += t.amount if t.type == TransactionType.prijem else -t.amount
         return changes
 
+    async def first_income_date(self) -> date | None:
+        """Without interest, the same as monthly_totals with with_interest=False."""
+        return await self.session.scalar(
+            select(func.min(Transaction.date)).where(
+                Transaction.type == TransactionType.prijem,
+                Transaction.id.not_in(select(InterestPosting.transaction_id)),
+            )
+        )
+
     async def totals(
         self, type: TransactionType, since: date, until: date, *, car_only: bool = False
     ) -> dict[int, int]:
