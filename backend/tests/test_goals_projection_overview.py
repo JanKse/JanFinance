@@ -97,3 +97,69 @@ def test_euro_only_overview_works_without_rate(api, add_account, monkeypatch):
     monkeypatch.setattr(rates, "fetch", fail)
     add_account()
     assert api.get("/api/overview").json()["total_eur"] == 100_00
+
+
+def reached(api):
+    return api.get("/api/goals").json()[0]["reached_on"]
+
+
+def months(count):
+    return add_months(TODAY, count).isoformat()
+
+
+def add_goal(api, account, target):
+    api.post("/api/goals", json={"name": "A", "target": target, "account_id": account})
+
+
+def test_projection_and_goal_agree_on_what_the_income_covers(api, add_account):
+    main = add_account(opening=0)
+    savings = add_account("Sporenie", "sporiaci", 0, monthly_deposit=300_00)
+    add_goal(api, savings, 600_00)
+    plan = {"main_account_id": main, "monthly_income": 1000_00, "monthly_expenses": 900_00}
+    api.put("/api/plan", json=plan)
+    # A third of the deposit, exactly 100 EUR.
+    points = api.get("/api/projection", params={"months": 6}).json()
+    assert points[6]["balances"] == {str(main): 0, str(savings): 600_00}
+    assert reached(api) == months(6)
+    account = api.get(f"/api/accounts/{savings}/interest/projection").json()
+    assert (account[0]["deposit"], account[5]["balance"]) == (100_00, 600_00)
+
+    api.put("/api/plan", json={**plan, "monthly_expenses": 1000_00, "minimum_income": 950_00})
+    last = api.get("/api/projection", params={"months": 2}).json()[2]
+    assert last["balances"] == {str(main): 0, str(savings): 0}
+    assert last["pessimistic_total_eur"] == -100_00
+    assert reached(api) is None
+
+
+def test_payments_from_savings_and_known_future(api, add_account):
+    main = add_account(opening=0)
+    savings = add_account("Sporenie", "sporiaci", 0, monthly_deposit=100_00)
+    add_goal(api, savings, 300_00)
+    plan = {"main_account_id": main, "monthly_income": 100_00, "monthly_expenses": 0}
+    api.put("/api/plan", json=plan)
+    assert reached(api) == months(3)
+    due = {"name": "Poplatok", "amount": 50_00, "account_id": savings, "next_due": months(0)}
+    fee = api.post("/api/subscriptions", json=due).json()["id"]
+    assert reached(api) == months(6)
+
+    # The fee starts in the third month, an expense is already recorded in the first one.
+    api.put(f"/api/subscriptions/{fee}", json={**due, "next_due": months(3)})
+    future = {"date": months(1), "type": "vydavok", "amount": 10_00, "account_id": savings}
+    api.post("/api/transactions", json=future)
+    points = api.get("/api/projection", params={"months": 3}).json()
+    assert [p["balances"][str(savings)] for p in points] == [0, 90_00, 190_00, 240_00]
+
+
+def test_almost_reached_goal_is_not_complete(api, add_account):
+    savings = add_account("Sporenie", "sporiaci", 9996_00)
+    add_goal(api, savings, 10_000_00)
+    assert api.get("/api/goals").json()[0]["percent"] == 99.9
+
+
+def test_minimum_income_without_an_estimate(api, add_account):
+    main = add_account(opening=0)
+    savings = add_account("Sporenie", "sporiaci", 0, monthly_deposit=100_00)
+    add_goal(api, savings, 300_00)
+    plan = {"main_account_id": main, "monthly_expenses": 500_00, "minimum_income": 900_00}
+    api.put("/api/plan", json=plan)
+    assert api.get("/api/goals").json()[0]["pessimistic_reached_on"] == months(3)

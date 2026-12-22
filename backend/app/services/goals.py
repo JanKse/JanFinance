@@ -1,5 +1,5 @@
 from datetime import date as Date
-from decimal import Decimal
+from fractions import Fraction
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,34 +11,34 @@ from app.repositories import AccountRepository, GoalRepository
 from app.schemas.goal import GoalIn, GoalOut
 from app.services.income import DepositShares, deposit_shares
 from app.services.interest import savings_step
+from app.services.outlook import Outlook
 
 MAX_MONTHS = 600
 
 
 def reached_on(
-    saved: int, target: int, account: Account, share: Decimal, today: Date
+    saved: int, target: int, account: Account, share: Fraction, outlook: Outlook
 ) -> Date | None:
     """The share says how much of the planned deposit can be afforded."""
     deposit = int(account.monthly_deposit * share)
     for month in range(MAX_MONTHS + 1):
         if saved >= target:
-            return add_months(today, month)
-        saved = savings_step(saved, account, deposit)
+            return add_months(outlook.today, month)
+        saved = savings_step(saved, account, deposit) + outlook.change(account, month + 1)
     return None
 
 
 async def goal_out(
-    session: AsyncSession, goal: Goal, shares: DepositShares | None = None
+    session: AsyncSession, goal: Goal, shares: DepositShares, outlook: Outlook
 ) -> GoalOut:
-    today = Date.today()
+    today = outlook.today
     accounts = AccountRepository(session)
     account = found(await accounts.get(goal.account_id), "Účet neexistuje.")
     saved = await accounts.balance(account, today)
-    shares = shares or await deposit_shares(session, today)
-    reached = reached_on(saved, goal.target, account, shares.expected, today)
+    reached = reached_on(saved, goal.target, account, shares.expected, outlook)
     pessimistic = None
     if shares.pessimistic is not None:
-        pessimistic = reached_on(saved, goal.target, account, shares.pessimistic, today)
+        pessimistic = reached_on(saved, goal.target, account, shares.pessimistic, outlook)
     on_track = None
     if goal.deadline is not None:
         on_track = saved >= goal.target or (reached is not None and reached <= goal.deadline)
@@ -51,7 +51,8 @@ async def goal_out(
         currency=account.currency,
         saved=saved,
         remaining=max(goal.target - saved, 0),
-        percent=round(min(max(saved, 0) / goal.target, 1) * 100, 1),
+        # Rounded down, 100 means that nothing is missing.
+        percent=min(max(saved, 0) * 1000 // goal.target, 1000) / 10,
         reached_on=reached,
         pessimistic_reached_on=pessimistic,
         on_track=on_track,
@@ -62,8 +63,9 @@ async def all_goals(session: AsyncSession) -> list[GoalOut]:
     goals = await GoalRepository(session).all()
     if not goals:
         return []
-    shares = await deposit_shares(session, Date.today())
-    return [await goal_out(session, goal, shares) for goal in goals]
+    today = Date.today()
+    shares, outlook = await deposit_shares(session, today), await Outlook.load(session, today)
+    return [await goal_out(session, goal, shares, outlook) for goal in goals]
 
 
 async def save_goal(session: AsyncSession, goal: Goal, body: GoalIn) -> GoalOut:
@@ -74,8 +76,12 @@ async def save_goal(session: AsyncSession, goal: Goal, body: GoalIn) -> GoalOut:
         setattr(goal, name, value)
     try:
         await GoalRepository(session).add(goal)
-        await session.commit()
     except IntegrityError as error:
         await session.rollback()
         raise ConflictError("Tento účet už patrí inému cieľu.") from error
-    return await goal_out(session, goal)
+    # Before the commit. An unavailable exchange rate must not report a saved goal as failed.
+    today = Date.today()
+    shares, outlook = await deposit_shares(session, today), await Outlook.load(session, today)
+    result = await goal_out(session, goal, shares, outlook)
+    await session.commit()
+    return result

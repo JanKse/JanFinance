@@ -14,7 +14,9 @@ class AccountRepository(Repository[Account]):
         return list(await self.session.scalars(select(Account).order_by(Account.id)))
 
     async def balance(self, account: Account, as_of: date) -> int:
-        """Balance at the end of the as_of day."""
+        """Balance at the end of the as_of day, zero before the account was opened."""
+        if as_of < account.opened_on:
+            return 0
         incoming = or_(
             Transaction.to_account_id == account.id,
             Transaction.type == TransactionType.prijem,

@@ -2,10 +2,12 @@ from datetime import date as Date
 
 from pydantic import BaseModel, Field
 
+from app.schemas.limits import Day, Money
+
 
 class InterestIn(BaseModel):
-    month: Date
-    net: int | None = Field(None, gt=0, description="Credited amount, defaults to the suggestion")
+    month: Day
+    net: Money | None = Field(None, gt=0, description="Credited amount, defaults to the suggestion")
 
 
 class InterestOut(BaseModel):
@@ -19,7 +21,7 @@ class InterestMonth(BaseModel):
     """Amounts in the account currency."""
 
     month: Date
-    deposit: int
+    deposit: int = Field(description="Planned deposit, or the part the income can cover")
     gross: int
     tax: int
     net: int

@@ -13,6 +13,7 @@ from sqlalchemy import Connection, event, inspect, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.pool import StaticPool
 
+from app.copy_db import copy_database
 from app.database import BACKEND_DIR, Base, make_engine, migrate, upgrade_database
 
 
@@ -82,6 +83,7 @@ def test_interrupted_migration_changes_nothing(tmp_path):
             await connection.run_sync(check)
             assert (await connection.execute(text("PRAGMA foreign_keys"))).scalar_one() == 1
         assert await count(engine, "subscription_payments") == 1
+        assert await count(engine, "account_rates") == 1
         await engine.dispose()
 
     asyncio.run(run())
@@ -121,3 +123,15 @@ def test_recreated_table_keeps_linked_rows(tmp_path):
         await engine.dispose()
 
     asyncio.run(run())
+
+
+def test_copy_of_a_database(tmp_path):
+    source, target = tmp_path / "a.db", tmp_path / "b.db"
+    with pytest.raises(SystemExit, match="neexistuje"):
+        copy_database(source, target)
+    assert not target.exists()
+    asyncio.run(old_database(source))
+    target.write_bytes(b"")
+    copy_database(source, target)
+    with closing(sqlite3.connect(target)) as copy:
+        assert copy.execute("SELECT count(*) FROM transactions").fetchone() == (1,)

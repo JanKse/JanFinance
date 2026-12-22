@@ -3,15 +3,16 @@ from datetime import date as Date
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.models import TransactionType
+from app.schemas.limits import Day, Money
 
 
 class TransactionIn(BaseModel):
-    date: Date
+    date: Day
     type: TransactionType
-    amount: int = Field(gt=0, description="Always positive, type gives the direction")
+    amount: Money = Field(gt=0, description="Always positive, type gives the direction")
     account_id: int
     to_account_id: int | None = None
-    to_amount: int | None = Field(
+    to_amount: Money | None = Field(
         None, gt=0, description="Credited amount, only for transfers between currencies"
     )
     category: str = ""
@@ -30,3 +31,4 @@ class TransactionIn(BaseModel):
 class TransactionOut(TransactionIn):
     model_config = ConfigDict(from_attributes=True)
     id: int
+    date: Date

@@ -1,20 +1,23 @@
 """Monthly balance projection starting today, at today's exchange rate.
 
-The pessimistic scenario differs only in the income. Investments keep
-today's value, their growth is not estimated."""
+The pessimistic scenario differs in the income and in the savings deposits it can cover.
+Investments keep today's value, their growth is not estimated.
+"""
 
 from datetime import date as Date
+from fractions import Fraction
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dates import add_months
 from app.models import Plan
-from app.repositories import AccountRepository, SubscriptionRepository
+from app.repositories import AccountRepository
 from app.schemas.projection import ProjectionPoint
 from app.services.exchange_rates import Converter
-from app.services.income import estimate_income, pessimistic_income
+from app.services.income import deposit_shares, estimate_income, pessimistic_income
 from app.services.interest import savings_step
 from app.services.investments import portfolio_eur
+from app.services.outlook import Outlook
 
 
 async def project(
@@ -27,25 +30,29 @@ async def project(
     main = accounts[plan.main_account_id]
     balances = {id: await repository.balance(account, today) for id, account in accounts.items()}
 
-    # Fixed monthly changes except interest and deposits, which savings_step handles.
-    monthly = dict.fromkeys(accounts, 0)
-    monthly[main.id] -= plan.monthly_expenses
-    # Recurring income is already a part of the estimated income.
-    for subscription in await SubscriptionRepository(session).active_expenses():
-        monthly[subscription.account_id] -= subscription.amount
-    for account in accounts.values():
-        monthly[main.id] -= converter.convert(
-            account.monthly_deposit, account.currency, main.currency
-        )
+    outlook = await Outlook.load(session, today)
+    shares = await deposit_shares(session, today)
 
-    def simulate(income: int) -> list[dict[int, int]]:
+    def simulate(income: int, share: Fraction) -> list[dict[int, int]]:
         """Balances by account for today and every following month."""
-        change = {**monthly, main.id: monthly[main.id] + income}
+        deposits = {id: int(row.monthly_deposit * share) for id, row in accounts.items()}
+        # Recurring income is already a part of the estimated income.
+        monthly = dict.fromkeys(accounts, 0)
+        monthly[main.id] = (
+            income
+            - plan.monthly_expenses
+            - sum(
+                converter.convert(amount, accounts[id].currency, main.currency)
+                for id, amount in deposits.items()
+            )
+        )
         result = [balances]
-        for _ in range(months):
+        for month in range(1, months + 1):
             result.append(
                 {
-                    id: savings_step(value, accounts[id]) + change[id]
+                    id: savings_step(value, accounts[id], deposits[id])
+                    + monthly[id]
+                    + outlook.change(accounts[id], month)
                     for id, value in result[-1].items()
                 }
             )
@@ -56,9 +63,11 @@ async def project(
         return in_accounts + (investments or 0)
 
     investments = await portfolio_eur(session)
-    expected = simulate(estimate.amount)
+    expected = simulate(estimate.amount, shares.expected)
     minimum = pessimistic_income(plan, estimate)
-    pessimistic = None if minimum is None else simulate(minimum)
+    pessimistic = None
+    if minimum is not None and shares.pessimistic is not None:
+        pessimistic = simulate(minimum, shares.pessimistic)
     return [
         ProjectionPoint(
             date=add_months(today, month),

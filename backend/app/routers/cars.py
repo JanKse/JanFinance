@@ -5,7 +5,7 @@ from app.errors import found
 from app.models import Car
 from app.repositories import CarCostRepository, CarRepository
 from app.schemas.car import CarCostIn, CarCostOut, CarIn, CarOut
-from app.services.cars import add_car_cost, cost_out
+from app.services.cars import add_car_cost, cost_out, update_car_cost
 
 router = APIRouter(prefix="/api/cars", tags=["cars"])
 
@@ -49,3 +49,11 @@ async def list_costs(id: int, session: SessionDep) -> list[CarCostOut]:
 @router.post("/{id}/costs", status_code=201)
 async def create_cost(id: int, body: CarCostIn, session: SessionDep) -> CarCostOut:
     return await add_car_cost(session, id, body)
+
+
+@router.put("/{id}/costs/{transaction_id}")
+async def update_cost(
+    id: int, transaction_id: int, body: CarCostIn, session: SessionDep
+) -> CarCostOut:
+    """The cost is deleted together with its transaction."""
+    return await update_car_cost(session, id, transaction_id, body)

@@ -5,9 +5,11 @@ Only the currency code is sent out, never amounts or any other data.
 
 import asyncio
 import logging
+import time
 from collections.abc import Iterable
 from datetime import date as Date
 from decimal import ROUND_HALF_UP, Decimal
+from http.client import HTTPException
 from urllib.request import Request as HttpRequest
 from urllib.request import urlopen
 
@@ -20,6 +22,12 @@ from app.repositories import RateRepository
 from app.schemas.rate import PublishedRate
 
 URL = "https://api.frankfurter.dev/v2/providers/ecb/rates?base=EUR&quotes="
+
+# The limit of urlopen is for every read, a slow response could take much longer.
+TIMEOUT = 8
+# After a failure the stored rate is used for a while, so that not every request waits.
+RETRY_AFTER = 600
+failed_at: dict[str, float] = {}
 
 logger = logging.getLogger(__name__)
 
@@ -38,9 +46,13 @@ async def current_rate(session: AsyncSession, currency: str) -> ExchangeRate:
     today = Date.today()
     if latest is not None and latest.fetched_on == today:
         return latest
+    failed = failed_at.get(currency)
+    if latest is not None and failed is not None and time.monotonic() - failed < RETRY_AFTER:
+        return latest
     try:
-        published, rate = await asyncio.to_thread(fetch, currency)
-    except (OSError, ValueError, LookupError) as error:
+        published, rate = await asyncio.wait_for(asyncio.to_thread(fetch, currency), TIMEOUT)
+    except (OSError, HTTPException, ValueError, LookupError) as error:
+        failed_at[currency] = time.monotonic()
         if latest is None:
             raise UnavailableError(
                 f"Kurz EUR/{currency} sa nepodarilo stiahnuť a žiadny nie je uložený."
@@ -52,6 +64,7 @@ async def current_rate(session: AsyncSession, currency: str) -> ExchangeRate:
             latest.date,
         )
         return latest
+    failed_at.pop(currency, None)
     row = await rates.save(
         ExchangeRate(currency=currency, fetched_on=today, date=published, per_eur=rate)
     )

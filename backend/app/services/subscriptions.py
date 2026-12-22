@@ -1,7 +1,7 @@
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.dates import next_date
+from app.dates import next_date, on_day
 from app.errors import ConflictError, found
 from app.models import Subscription, SubscriptionPayment, Transaction, TransactionType
 from app.repositories import SubscriptionPaymentRepository, SubscriptionRepository
@@ -25,7 +25,7 @@ async def pay_subscription(session: AsyncSession, id: int, body: PaymentIn) -> T
         raise ConflictError("Tento termín už nie je aktuálny, obnov stránku.")
     payments = SubscriptionPaymentRepository(session)
     if await payments.is_paid(id, row.next_due):
-        raise ConflictError("Tento termín je už zapísaný.")
+        raise ConflictError("Tento mesiac je už zapísaný, posuň najbližší termín.")
     transaction = await add_transaction(
         session,
         TransactionIn(
@@ -45,6 +45,20 @@ async def pay_subscription(session: AsyncSession, id: int, body: PaymentIn) -> T
         # A request running in parallel was faster.
         await session.rollback()
         raise ConflictError("Tento termín je už zapísaný.") from error
-    row.next_due = next_date(row.next_due, row.due_day)
+    # Later months can be paid already, if an older payment was deleted and is recorded again.
+    while await payments.is_paid(id, row.next_due):
+        row.next_due = next_date(row.next_due, row.due_day)
     await session.commit()
     return transaction
+
+
+async def reopen_due_date(session: AsyncSession, transaction_id: int) -> None:
+    """Offers the due date again when its payment is about to be deleted."""
+    payment = await SubscriptionPaymentRepository(session).get(transaction_id)
+    if payment is None:
+        return
+    row = found(
+        await SubscriptionRepository(session).get(payment.subscription_id),
+        "Opakovaná platba neexistuje.",
+    )
+    row.next_due = min(row.next_due, on_day(payment.due.year, payment.due.month, row.due_day))

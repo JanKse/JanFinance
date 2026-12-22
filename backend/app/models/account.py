@@ -1,6 +1,7 @@
 from datetime import date
 from enum import StrEnum
 
+from sqlalchemy import ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -29,3 +30,16 @@ class Account(Base):
     rate: Mapped[float]
     tax_rate: Mapped[float]
     monthly_deposit: Mapped[int]
+
+
+class AccountRate(Base):
+    """Interest rate valid since a day. The latest one is also stored in the account."""
+
+    __tablename__ = "account_rates"
+
+    account_id: Mapped[int] = mapped_column(
+        ForeignKey("accounts.id", ondelete="CASCADE"), primary_key=True
+    )
+    since: Mapped[date] = mapped_column(primary_key=True)
+    rate: Mapped[float]
+    tax_rate: Mapped[float]

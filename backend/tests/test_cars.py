@@ -35,3 +35,14 @@ def test_deleting_car_keeps_expenses(api, add_account):
     assert api.delete(f"/api/cars/{id}").status_code == 204
     assert len(api.get("/api/transactions").json()) == 1
     assert api.get(f"/api/cars/{id}/costs").status_code == 404
+
+
+def test_editing_cost(api, add_account):
+    main = add_account()
+    car, other = (api.post("/api/cars", json={"name": name}).json()["id"] for name in "AB")
+    body = {"date": "2026-02-01", "amount": 1, "account_id": main, "kind": "servis"}
+    id = api.post(f"/api/cars/{car}/costs", json=body).json()["transaction_id"]
+    body = {**body, "amount": 50_00, "kind": "tankovanie", "litres": 30.5, "odometer": 120}
+    assert body.items() <= api.put(f"/api/cars/{car}/costs/{id}", json=body).json().items()
+    assert api.get("/api/transactions").json()[0]["amount"] == 50_00
+    assert api.put(f"/api/cars/{other}/costs/{id}", json=body).status_code == 404

@@ -12,7 +12,7 @@ async def check_accounts(session: AsyncSession, body: TransactionIn) -> None:
     for account_id in filter(None, (body.account_id, body.to_account_id)):
         account = found(await accounts.get(account_id), "Účet neexistuje.")
         if body.date < account.opened_on:
-            raise InvalidError(f"Dátum je pred založením účtu {account.name}.")
+            raise InvalidError("Dátum je pred založením účtu.")
         currencies.add(account.currency)
     if len(currencies) == 2 and body.to_amount is None:
         raise InvalidError("Prevod medzi menami potrebuje aj pripísanú sumu.")
