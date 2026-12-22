@@ -1,3 +1,4 @@
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dates import next_date
@@ -19,6 +20,9 @@ async def pay_subscription(session: AsyncSession, id: int, body: PaymentIn) -> T
     row = found(await SubscriptionRepository(session).get(id), "Opakovaná platba neexistuje.")
     if not row.active:
         raise ConflictError("Opakovaná platba nie je aktívna.")
+    if body.due != row.next_due:
+        # An outdated screen or a repeated request would otherwise pay the next month.
+        raise ConflictError("Tento termín už nie je aktuálny, obnov stránku.")
     payments = SubscriptionPaymentRepository(session)
     if await payments.is_paid(id, row.next_due):
         raise ConflictError("Tento termín je už zapísaný.")
@@ -33,9 +37,14 @@ async def pay_subscription(session: AsyncSession, id: int, body: PaymentIn) -> T
             note=row.name,
         ),
     )
-    await payments.add(
-        SubscriptionPayment(transaction_id=transaction.id, subscription_id=id, due=row.next_due)
-    )
+    try:
+        await payments.add(
+            SubscriptionPayment(transaction_id=transaction.id, subscription_id=id, due=row.next_due)
+        )
+    except IntegrityError as error:
+        # A request running in parallel was faster.
+        await session.rollback()
+        raise ConflictError("Tento termín je už zapísaný.") from error
     row.next_due = next_date(row.next_due, row.due_day)
     await session.commit()
     return transaction
