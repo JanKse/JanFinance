@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { money, moneyInput, parseMoney } from './format'
+import { money, moneyInput, parseMoney, parseNumber } from './format'
 
 test('parseMoney rozumie slovenskému aj bodkovému zápisu', () => {
   expect(parseMoney('1 234,50')).toBe(123450)
@@ -11,6 +11,16 @@ test('parseMoney rozumie slovenskému aj bodkovému zápisu', () => {
   expect(parseMoney('')).toBeNull()
   expect(parseMoney('1.234')).toBeNull()
   expect(parseMoney('1.234.567,5')).toBe(123456750)
+})
+
+test('nejasný alebo príliš presný zápis sa odmietne, nie uloží inak', () => {
+  for (const input of ['1,234.50', '12,500.00', '1,234,567', '12.34,5', '1.23.4', '4,999', '1234.567', '1.234,567 €', '1,234 Kč'])
+    expect(parseMoney(input), input).toBeNull()
+  expect(parseMoney('0,5')).toBe(50)
+  expect(parseMoney('1 234.50')).toBe(123450)
+  // Litres may have more decimal places than money.
+  expect(parseNumber('45,123')).toBe(45.123)
+  expect(parseNumber('1,234.50')).toBeNull()
 })
 
 test('suma sa po úprave vo formulári nezmení', () => {

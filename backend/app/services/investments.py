@@ -122,8 +122,14 @@ async def save_statement(
         state.deposits_since = None
         return
     first_day = min(value.reportDate for value in statement.values)
+    # The first value can be from the day before the period, whose deposits are not in the
+    # statement. Deleting from there would lose a stored one. Starting no later than the oldest
+    # downloaded deposit makes sure that none is stored twice.
+    replaced_from = min(
+        [statement.from_date or first_day, *(row.reportDate for row in statement.deposits)]
+    )
     await repository.replace_deposits(
-        first_day,
+        replaced_from,
         [
             PortfolioDeposit(
                 date=row.reportDate,

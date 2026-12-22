@@ -18,7 +18,7 @@ export function ConfirmDialog({ item, account, onClose }: { item: Confirming; ac
         title={`${recordLabel(s)}: ${s.name}`}
         submit={recordLabel(s)}
         onClose={onClose}
-        onSave={(v) => mutate('POST', `/subscriptions/${s.id}/pay`, { amount: v.money('amount', 'Suma'), date: v.date('date') })}
+        onSave={(v) => mutate('POST', `/subscriptions/${s.id}/pay`, { due: s.next_due, amount: v.money('amount', 'Suma'), date: v.date('date') })}
       >
         <p className="text-muted-foreground">{income ? 'Na účet' : 'Z účtu'} {account.name}, {income ? 'očakávané' : 'splatné'} {fmtDate(s.next_due)}.</p>
         <FormField label={`Suma (${account.currency})`} hint={income ? 'Ak prišla iná suma, oprav ju.' : 'Ak banka strhla inú sumu, oprav ju.'}>

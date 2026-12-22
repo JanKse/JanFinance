@@ -35,20 +35,21 @@ def whole(value: Decimal) -> int:
 async def estimate_income(session: AsyncSession, plan: Plan, today: Date) -> IncomeEstimate:
     """Interest is left out, the projection calculates it separately."""
     this_month = today.replace(day=1)
-    since = add_months(this_month, -plan.income_months)
-    totals = await TransactionRepository(session).monthly_totals(
-        TransactionType.prijem, since, this_month - timedelta(days=1), with_interest=False
-    )
-    if not totals:
+    transactions = TransactionRepository(session)
+    first = await transactions.first_income_date()
+    if first is None or first >= this_month:
         return IncomeEstimate(amount=plan.monthly_income, average=None, median=None, months=[])
 
+    # Months before the first record ever are unknown, later ones without a record had no income.
+    month = max(first.replace(day=1), add_months(this_month, -plan.income_months))
+    totals = await transactions.monthly_totals(
+        TransactionType.prijem, month, this_month - timedelta(days=1), with_interest=False
+    )
     accounts = {account.id: account for account in await AccountRepository(session).all()}
     currency = accounts[plan.main_account_id].currency
     used = {accounts[id].currency for month in totals.values() for id in month}
     converter = await Converter.load(session, used | {currency})
-    # Months before the first record are unknown, later ones without a record had no income.
     months = []
-    month = min(totals)
     while month < this_month:
         amount = sum(
             converter.convert(total, accounts[id].currency, currency)

@@ -32,5 +32,6 @@ class SubscriptionOut(SubscriptionIn):
 
 
 class PaymentIn(BaseModel):
+    due: Date = Field(description="Due date being paid, it has to be the current next_due")
     date: Date | None = Field(None, description="Defaults to the due date")
     amount: int | None = Field(None, gt=0, description="Defaults to the subscription amount")

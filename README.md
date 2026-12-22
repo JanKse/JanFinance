@@ -96,7 +96,7 @@ Podrobnosť nastaví premenná `JANFINANCE_LOG_LEVEL`, predvolene `INFO`. S hodn
 - `app/models`: tabuľky v SQLAlchemy
 - `alembic`: migrácie databázy
 
-Migrácie sa pri štarte backendu spustia samy. Po zmene tabuliek vytvor novú v priečinku `backend`:
+Migrácie sa pri štarte backendu spustia samy. Predtým sa databáza skopíruje vedľa seba do súboru `janfinance-pred-migraciou-<verzia>.db`. Keď migrácia zlyhá, databáza ostane nezmenená. Po zmene tabuliek vytvor novú v priečinku `backend`:
 
 ```powershell
 uv run alembic revision --autogenerate -m "short description"

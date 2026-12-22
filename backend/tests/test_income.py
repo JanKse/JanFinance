@@ -36,7 +36,6 @@ def test_estimate_from_recorded_income(api, add_account, add_income):
     add_income(main, 0, 9999_00)  # the current month is not finished
     assert api.get("/api/plan").json()["income"]["amount"] == 1500_00
 
-    add_income(main, 7, 9999_00)  # too old
     add_income(main, 4, 1000_00)
     add_income(main, 2, 4000_00)
     add_income(czk, 2, 2500_00)
@@ -49,9 +48,24 @@ def test_estimate_from_recorded_income(api, add_account, add_income):
 
     changed = {**plan, "income_method": "median", "income_months": 3}
     income = api.put("/api/plan", json=changed).json()["income"]
-    assert (income["amount"], len(income["months"])) == (2800_00, 2)
+    # The first record is older than the period, so all its months are known.
+    assert [row["amount"] for row in income["months"]] == [0, 4100_00, 1500_00]
+    assert income["amount"] == 1500_00
     for wrong in ({"income_months": 2}, {"income_months": 7}, {"minimum_income": -1}):
         assert api.put("/api/plan", json={**plan, **wrong}).status_code == 422
+
+
+def test_months_without_income_count_as_zero(api, add_account, add_income):
+    main = add_account(opened_on=OPENED)
+    plan = {"main_account_id": main, "monthly_income": 3000_00, "monthly_expenses": 0}
+    add_income(main, 7, 12000_00)
+    # The estimate from the plan does not return after half a year without income.
+    income = api.put("/api/plan", json=plan).json()["income"]
+    assert (income["amount"], len(income["months"])) == (0, 6)
+
+    add_income(main, 1, 12000_00)
+    income = api.get("/api/plan").json()["income"]
+    assert (income["average"], income["median"], len(income["months"])) == (2000_00, 0, 6)
 
 
 def test_interest_is_not_income(api, add_account):

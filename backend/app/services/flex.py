@@ -17,7 +17,7 @@ from xml.etree.ElementTree import Element
 from pydantic import BaseModel, ValidationError
 
 from app.errors import UnavailableError
-from app.schemas.flex import FlexCash, FlexPosition, FlexStatement, FlexValue
+from app.schemas.flex import FlexCash, FlexPeriod, FlexPosition, FlexStatement, FlexValue
 
 URL = "https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService/"
 
@@ -96,6 +96,7 @@ def parse(root: Element) -> FlexStatement:
     statements = root.findall("FlexStatements/FlexStatement")
     if len(statements) != 1:
         raise UnavailableError("Flex Query musí obsahovať práve jeden účet IBKR.")
+    [period] = read(FlexPeriod, "FlexStatement", statements)
     values = read(
         FlexValue,
         "Net Asset Value (NAV) in Base",
@@ -112,6 +113,7 @@ def parse(root: Element) -> FlexStatement:
     lots = [row for row in positions if row.levelOfDetail.upper() == "LOT"]
     summaries = [row for row in positions if row.levelOfDetail.upper() == "SUMMARY"]
     return FlexStatement(
+        from_date=period.fromDate,
         values=values,
         positions=summaries or positions,
         lots=lots,
