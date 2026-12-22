@@ -3,6 +3,7 @@
 from datetime import date as Date
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
+from fractions import Fraction
 from statistics import mean, median
 from typing import NamedTuple
 
@@ -10,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.dates import add_months
 from app.errors import found
-from app.models import IncomeMethod, Plan, TransactionType
+from app.models import AccountKind, IncomeMethod, Plan, TransactionType
 from app.repositories import (
     AccountRepository,
     PlanRepository,
@@ -22,10 +23,13 @@ from app.services.exchange_rates import Converter
 
 
 class DepositShares(NamedTuple):
-    """Part of the planned savings deposits (0 to 1) the income can cover."""
+    """Part of the planned savings deposits (0 to 1) the income can cover.
 
-    expected: Decimal
-    pessimistic: Decimal | None
+    Fractions, a rounded share would lose a cent of the deposit.
+    """
+
+    expected: Fraction
+    pessimistic: Fraction | None
 
 
 def whole(value: Decimal) -> int:
@@ -80,10 +84,13 @@ async def plan_out(session: AsyncSession, plan: Plan, today: Date) -> PlanOut:
 
 
 async def deposit_shares(session: AsyncSession, today: Date) -> DepositShares:
-    """Deposits are limited to what is left after regular expenses and subscriptions."""
+    """Deposits are limited to what is left after regular expenses and subscriptions.
+
+    Payments from a savings account reduce that account, not the money for deposits.
+    """
     plan = await PlanRepository(session).current()
     if plan is None:
-        return DepositShares(Decimal(1), None)
+        return DepositShares(Fraction(1), None)
     accounts = {account.id: account for account in await AccountRepository(session).all()}
     main = found(accounts.get(plan.main_account_id), "Účet neexistuje.")
     subscriptions = await SubscriptionRepository(session).active_expenses()
@@ -91,20 +98,21 @@ async def deposit_shares(session: AsyncSession, today: Date) -> DepositShares:
     expenses = plan.monthly_expenses + sum(
         converter.convert(row.amount, accounts[row.account_id].currency, main.currency)
         for row in subscriptions
+        if accounts[row.account_id].kind != AccountKind.sporiaci
     )
     deposits = sum(
         converter.convert(account.monthly_deposit, account.currency, main.currency)
         for account in accounts.values()
     )
 
-    def share(income: int) -> Decimal:
+    def share(income: int) -> Fraction:
         left = max(income - expenses, 0)
-        return Decimal(1) if left >= deposits else Decimal(left) / deposits
+        return Fraction(1) if left >= deposits else Fraction(left, deposits)
 
     estimate = await estimate_income(session, plan, today)
-    minimum = pessimistic_income(plan, estimate)
     income_known = bool(estimate.months) or plan.monthly_income > 0
+    minimum = pessimistic_income(plan, estimate) if income_known else plan.minimum_income
     return DepositShares(
-        expected=share(estimate.amount) if income_known else Decimal(1),
+        expected=share(estimate.amount) if income_known else Fraction(1),
         pessimistic=None if minimum is None else share(minimum),
     )

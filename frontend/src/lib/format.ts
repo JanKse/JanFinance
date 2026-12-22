@@ -18,8 +18,14 @@ function format(currency: string, digits: number) {
 const noNegativeZero = (n: number) => (n === 0 ? 0 : n)
 export const money = (cents: number, currency: string = 'EUR') =>
   format(currency, 2).format(noNegativeZero(Math.round(cents)) / 100)
-export const moneyRound = (cents: number, currency: string = 'EUR') =>
-  format(currency, 0).format(noNegativeZero(Math.round(cents / 100)))
+
+/** Labels of a chart axis: cents only when needed, millions shortened to fit beside the chart. */
+export function axisMoney(marks: number[], currency: string = 'EUR') {
+  const compact = new Intl.NumberFormat('sk-SK', { style: 'currency', currency, currencyDisplay: 'narrowSymbol', notation: 'compact', minimumFractionDigits: 0, maximumFractionDigits: 2 })
+  const digits = marks.some((v) => v % 100 !== 0) ? 2 : 0
+  const large = marks.some((v) => Math.abs(v) >= 1_000_000_00)
+  return (v: number) => (large ? compact : format(currency, digits)).format(noNegativeZero(v) / 100)
+}
 export const num = (n: number, digits = 0) => n.toLocaleString('sk-SK', { maximumFractionDigits: digits })
 
 export function parseNumber(input: string): number | null {

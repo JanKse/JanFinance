@@ -36,6 +36,7 @@ function PerformanceView({ performance: r, currency }: { performance: Performanc
       <p className="text-muted-foreground">
         Výnos tvojich peňazí zohľadňuje, kedy prišli vklady a výbery. Časovo vážený výnos vklady ignoruje, preto sa dá porovnať s indexom.
         Oba sú za celé uvedené obdobie, nie ročné, a staršie vklady v nich nie sú.
+        Akcie presunuté od iného brokera aplikácia nerozpozná a zaráta ich ako zisk.
       </p>
       {r.deposits.length === 0 ? <Empty>V tomto období nie sú žiadne vklady ani výbery.</Empty> : (
         <Rows>

@@ -5,8 +5,9 @@ from fastapi import APIRouter, Query
 
 from app.database import SessionDep
 from app.errors import InvalidError, found
-from app.repositories import TransactionRepository
+from app.repositories import InterestRepository, TransactionRepository
 from app.schemas.transaction import TransactionIn, TransactionOut
+from app.services.subscriptions import reopen_due_date
 from app.services.transactions import add_transaction, check_accounts
 
 router = APIRouter(prefix="/api/transactions", tags=["transactions"])
@@ -40,6 +41,8 @@ async def update_transaction(id: int, body: TransactionIn, session: SessionDep) 
     if body.type != transaction.type:
         # A car cost or a subscription may be linked to the expense.
         raise InvalidError("Typ transakcie sa nedá zmeniť, zmaž ju a vytvor novú.")
+    if body.account_id != transaction.account_id and await InterestRepository(session).get(id):
+        raise InvalidError("Pripísaný úrok sa nedá presunúť na iný účet, zmaž ho.")
     await check_accounts(session, body)
     for name, value in body.model_dump().items():
         setattr(transaction, name, value)
@@ -50,5 +53,7 @@ async def update_transaction(id: int, body: TransactionIn, session: SessionDep) 
 @router.delete("/{id}", status_code=204)
 async def delete_transaction(id: int, session: SessionDep) -> None:
     transactions = TransactionRepository(session)
-    await transactions.delete(found(await transactions.get(id), "Transakcia neexistuje."))
+    transaction = found(await transactions.get(id), "Transakcia neexistuje.")
+    await reopen_due_date(session, id)
+    await transactions.delete(transaction)
     await session.commit()

@@ -54,7 +54,8 @@ class FlexPosition(BaseModel):
     fifoPnlUnrealized: Number | None = None
     openPrice: Number | None = None
     openDateTime: FlexDay | None = None
-    levelOfDetail: str = ""
+    # Without it a statement with both levels would count everything twice.
+    levelOfDetail: str
 
 
 class FlexCash(BaseModel):
@@ -64,7 +65,7 @@ class FlexCash(BaseModel):
     fxRateToBase: Number
     reportDate: FlexDate
     amount: Number
-    levelOfDetail: str = ""
+    levelOfDetail: str
 
 
 class FlexPeriod(BaseModel):

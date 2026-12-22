@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { AccountOptions, Amount, Choice, Empty, FormDialog, FormField, Header, Load, Pair, Row, Rows, Section, Stats, ViewLink } from '@/components/app'
+import { AccountOptions, Amount, Choice, DateInput, Empty, FormDialog, FormField, Header, Load, Pair, Row, Rows, Section, Stats, ViewLink } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
 import { CAR_COST_LABEL, mutate, useData, type Account, type Car, type CarCost, type CarCostKind, type Currency } from '@/lib/api'
 import { fmtDate, today } from '@/lib/date'
-import { money, num } from '@/lib/format'
+import { money, moneyInput, num, numberInput } from '@/lib/format'
 
 const KINDS = Object.entries(CAR_COST_LABEL) as [CarCostKind, string][]
 
@@ -22,15 +22,15 @@ function CarForm({ car, onClose }: { car?: Car; onClose: () => void }) {
   )
 }
 
-function CostForm({ car, accounts, onClose }: { car: Car; accounts: Account[]; onClose: () => void }) {
-  const [kind, setKind] = useState<CarCostKind>('tankovanie')
+function CostForm({ car, cost: c, accounts, onClose }: { car: Car; cost?: CarCost; accounts: Account[]; onClose: () => void }) {
+  const [kind, setKind] = useState<CarCostKind>(c?.kind ?? 'tankovanie')
   return (
     <FormDialog
       title={`Náklad: ${car.name}`}
       onClose={onClose}
       onSave={(v) => {
         const odometer = v.number('odometer', 'Stav tachometra')
-        return mutate('POST', `/cars/${car.id}/costs`, {
+        return mutate(c ? 'PUT' : 'POST', `/cars/${car.id}/costs${c ? `/${c.transaction_id}` : ''}`, {
           kind,
           date: v.date('date'),
           amount: v.money('amount', 'Suma'),
@@ -40,25 +40,26 @@ function CostForm({ car, accounts, onClose }: { car: Car; accounts: Account[]; o
           note: v.text('note'),
         })
       }}
+      remove={c && { path: `/transactions/${c.transaction_id}`, warning: 'Náklad sa zmaže aj medzi transakciami.' }}
     >
       <Choice label="Druh" options={KINDS} value={kind} onChange={setKind} />
       <Pair>
-        <FormField label="Suma" hint="V mene vybraného účtu."><Input name="amount" inputMode="decimal" required autoFocus /></FormField>
-        <FormField label="Dátum"><Input name="date" type="date" required defaultValue={today()} /></FormField>
+        <FormField label="Suma" hint="V mene vybraného účtu."><Input name="amount" inputMode="decimal" required defaultValue={c ? moneyInput(c.amount) : ''} autoFocus /></FormField>
+        <FormField label="Dátum"><DateInput name="date" required defaultValue={c?.date ?? today()} /></FormField>
       </Pair>
-      <FormField label="Zaplatené z účtu"><NativeSelect className="w-full" name="account_id"><AccountOptions accounts={accounts} /></NativeSelect></FormField>
+      <FormField label="Zaplatené z účtu"><NativeSelect className="w-full" name="account_id" defaultValue={c?.account_id}><AccountOptions accounts={accounts} /></NativeSelect></FormField>
       <Pair>
-        {kind === 'tankovanie' && <FormField label="Litre (nepovinné)"><Input name="litres" inputMode="decimal" /></FormField>}
-        <FormField label="Tachometer v km (nepovinné)"><Input name="odometer" inputMode="numeric" /></FormField>
+        {kind === 'tankovanie' && <FormField label="Litre (nepovinné)"><Input name="litres" inputMode="decimal" defaultValue={c?.litres ? numberInput(c.litres) : ''} /></FormField>}
+        <FormField label="Tachometer v km (nepovinné)"><Input name="odometer" inputMode="numeric" defaultValue={c?.odometer ?? ''} /></FormField>
       </Pair>
-      <FormField label="Poznámka"><Input name="note" /></FormField>
+      <FormField label="Poznámka"><Input name="note" defaultValue={c?.note} /></FormField>
     </FormDialog>
   )
 }
 
 function CarSection({ car, accounts }: { car: Car; accounts: Account[] }) {
   const costs = useData<CarCost[]>(`/cars/${car.id}/costs`)
-  const [open, setOpen] = useState<'cost' | 'car' | null>(null)
+  const [open, setOpen] = useState<'cost' | 'car' | CarCost | null>(null)
   const currency = (c: CarCost) => accounts.find((a) => a.id === c.account_id)?.currency ?? 'EUR'
   return (
     <Section
@@ -93,15 +94,15 @@ function CarSection({ car, accounts }: { car: Car; accounts: Account[] }) {
                     detail={[fmtDate(c.date), c.litres && `${num(c.litres, 2)} l`, c.odometer && `${num(c.odometer)} km`, c.note].filter(Boolean).join(', ')}
                   >
                     <Amount cents={-c.amount} currency={currency(c)} />
+                    <Button variant="outline" size="sm" onClick={() => setOpen(c)} aria-label={`Upraviť náklad z ${fmtDate(c.date)}`}>Upraviť</Button>
                   </Row>
                 ))}
               </Rows>
-              <p className="text-muted-foreground">Sumu alebo dátum opravíš v <ViewLink to="transakcie">transakciách</ViewLink>.</p>
             </>
           )
         }}
       </Load>
-      {open === 'cost' && <CostForm car={car} accounts={accounts} onClose={() => setOpen(null)} />}
+      {open !== null && open !== 'car' && <CostForm car={car} cost={open === 'cost' ? undefined : open} accounts={accounts} onClose={() => setOpen(null)} />}
       {open === 'car' && <CarForm car={car} onClose={() => setOpen(null)} />}
     </Section>
   )

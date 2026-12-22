@@ -51,6 +51,7 @@ function PlanForm({ plan, accounts, onClose }: { plan: Plan | null; accounts: Ac
           monthly_expenses: v.money('monthly_expenses', 'Výdavky', { min: 0 }),
         })
       }
+      remove={plan ? { path: '/plan', warning: 'Plán sa zmaže a s ním aj projekcia. Účty a transakcie ostanú.' } : undefined}
     >
       <FormField label="Hlavný účet" hint="Chodí naň príjem a odchádzajú z neho výdavky a vklady na sporenie. Sumy v pláne sú v jeho mene.">
         <NativeSelect className="w-full" name="main_account_id" defaultValue={plan?.main_account_id}><AccountOptions accounts={accounts} /></NativeSelect>
@@ -84,7 +85,7 @@ function PlanForm({ plan, accounts, onClose }: { plan: Plan | null; accounts: Ac
   )
 }
 
-function Chart({ months, accounts }: { months: number; accounts: Account[] }) {
+function Chart({ months, accounts, selected, onSelect }: { months: number; accounts: Account[]; selected: number | null; onSelect: (id: number) => void }) {
   const projection = useData<ProjectionPoint[]>(`/projection?months=${months}`)
   // Longer periods show one column per year.
   const step = months > 12 ? 12 : 1
@@ -117,9 +118,9 @@ function Chart({ months, accounts }: { months: number; accounts: Account[] }) {
                 />
               </CardContent>
             </Card>
-            <AccountChart points={shown.map((p) => ({ month: p.date, balances: p.balances }))} accounts={accounts} />
+            <AccountChart points={shown.map((p) => ({ month: p.date, balances: p.balances }))} accounts={accounts} selected={selected} onSelect={onSelect} />
             <p className="text-muted-foreground">
-              Odhad počíta s dnešným kurzom, úrokmi a opakovanými platbami a s tým, že sa plán nezmení.
+              Odhad počíta s dnešným kurzom, úrokmi a opakovanými platbami a s tým, že sa plán nezmení. Ak príjem nestačí na celý vklad na sporenie, ráta sa len časť, ktorá zostane po výdavkoch.
               {hasPessimistic && ' Zostatky jednotlivých účtov sú pri bežnom príjme.'}
               {invested && ' Investície sa rátajú s dnešnou hodnotou, bez odhadu rastu.'}
             </p>
@@ -134,12 +135,13 @@ export function Projection() {
   const accounts = useData<Account[]>('/accounts')
   const plan = useData<Plan | null>('/plan')
   const [months, setMonths] = useState<(typeof RANGES)[number][0]>('12')
+  const [selected, setSelected] = useState<number | null>(null)
   const [editing, setEditing] = useState(false)
   const main = accounts.data?.filter((a) => a.kind !== 'sporiaci') ?? []
   return (
     <>
       <Header title="Projekcia">
-        <Button variant={plan.data ? 'outline' : 'default'} disabled={main.length === 0} onClick={() => setEditing(true)}>
+        <Button variant={plan.data ? 'outline' : 'default'} disabled={main.length === 0 || plan.data === undefined} onClick={() => setEditing(true)}>
           {plan.data ? 'Upraviť plán' : 'Nastaviť plán'}
         </Button>
       </Header>
@@ -153,7 +155,7 @@ export function Projection() {
                 <>
                   <IncomeStats plan={p} currency={all.find((a) => a.id === p.main_account_id)?.currency ?? 'EUR'} />
                   <Choice label="Obdobie" options={RANGES} value={months} onChange={setMonths} />
-                  <Chart months={Number(months)} accounts={all} />
+                  <Chart months={Number(months)} accounts={all} selected={selected} onSelect={setSelected} />
                 </>
               )
             }}

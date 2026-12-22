@@ -1,4 +1,4 @@
-import { FormDialog, FormField } from '@/components/app'
+import { DateInput, FormDialog, FormField } from '@/components/app'
 import { Input } from '@/components/ui/input'
 import { mutate, type Account, type PendingInterest, type Subscription } from '@/lib/api'
 import { fmtDate, fmtMonth } from '@/lib/date'
@@ -25,7 +25,7 @@ export function ConfirmDialog({ item, account, onClose }: { item: Confirming; ac
           <Input name="amount" inputMode="decimal" required defaultValue={moneyInput(s.amount)} />
         </FormField>
         <FormField label={income ? 'Dátum príjmu' : 'Dátum platby'}>
-          <Input name="date" type="date" required defaultValue={s.next_due} />
+          <DateInput name="date" required defaultValue={s.next_due} />
         </FormField>
       </FormDialog>
     )

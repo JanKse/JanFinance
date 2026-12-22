@@ -14,6 +14,7 @@ from app.services import exchange_rates as rates
 def fake_rate(monkeypatch):
     """Tests never call the real API. 1 EUR = 25 CZK."""
     per_eur = {"CZK": 25.0, "USD": 1.25}
+    rates.failed_at.clear()
     monkeypatch.setattr(rates, "fetch", lambda currency: (date(2026, 12, 18), per_eur[currency]))
 
 
@@ -28,7 +29,7 @@ def no_ibkr_access(monkeypatch):
 @pytest.fixture
 def api():
     engine = make_engine("sqlite+aiosqlite://", poolclass=StaticPool)
-    with TestClient(create_app(engine)) as client:
+    with TestClient(create_app(engine), base_url="http://localhost") as client:
         yield client
 
 

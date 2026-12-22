@@ -26,8 +26,17 @@ async def put_plan(body: PlanBody, session: SessionDep) -> PlanOut:
     if account.kind == AccountKind.sporiaci:
         raise InvalidError("Hlavný účet nemôže byť sporiaci.")
     plan = await PlanRepository(session).save(**body.model_dump())
+    # Before the commit. An unavailable exchange rate must not report a saved plan as failed.
+    result = await plan_out(session, plan, Date.today())
     await session.commit()
-    return await plan_out(session, plan, Date.today())
+    return result
+
+
+@router.delete("/plan", status_code=204)
+async def delete_plan(session: SessionDep) -> None:
+    plans = PlanRepository(session)
+    await plans.delete(found(await plans.current(), "Plán neexistuje."))
+    await session.commit()
 
 
 @router.get("/projection")

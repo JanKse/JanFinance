@@ -44,6 +44,20 @@ class TransactionRepository(Repository[Transaction]):
                 changes[t.date] += t.amount if t.type == TransactionType.prijem else -t.amount
         return changes
 
+    async def daily_totals_after(
+        self, type: TransactionType, day: date
+    ) -> dict[int, dict[date, int]]:
+        """Sums of future transactions by account id and day."""
+        query = (
+            select(Transaction.account_id, Transaction.date, func.sum(Transaction.amount))
+            .where(Transaction.type == type, Transaction.date > day)
+            .group_by(Transaction.account_id, Transaction.date)
+        )
+        totals: dict[int, dict[date, int]] = defaultdict(dict)
+        for account_id, date_, total in await self.session.execute(query):
+            totals[account_id][date_] = total
+        return totals
+
     async def first_income_date(self) -> date | None:
         """Without interest, the same as monthly_totals with with_interest=False."""
         return await self.session.scalar(

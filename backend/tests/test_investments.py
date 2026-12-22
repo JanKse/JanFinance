@@ -1,13 +1,16 @@
+import asyncio
 from datetime import date, datetime, timedelta
 from io import BytesIO
 from urllib.error import URLError
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import FlexSettings
 from app.dates import add_months
 from app.models import PortfolioLot, PortfolioSync
-from app.services import flex
+from app.services import flex, investments
 from app.services.investments import is_due, tax_free_on
 
 STARTED = (
@@ -264,21 +267,14 @@ def test_return_without_deposits(api, ibkr):
     assert api.post("/api/investments/refresh").json()["portfolio"]["performance"] is None
 
 
-def nav(day: str, total: int) -> str:
-    return (
-        f'<EquitySummaryByReportDateInBase currency="EUR" reportDate="{day}" cash="0" '
-        f'total="{total}" />'
-    )
-
-
 def test_deposit_on_the_edge_of_the_period_is_kept(api, ibkr):
     # The first value is from the day before the period, deposits are only from the period.
-    first = nav("20251103", 1000) + nav("20251104", 1500) + nav("20251105", 1500)
+    first = value("20251103", 1000) + value("20251104", 1500) + value("20251105", 1500)
     paid = cash(deposit("20251104", "500"))
     ibkr(STARTED, statement(first, cash=paid, period='fromDate="20251104"'))
     api.post("/api/investments/refresh")
 
-    later = nav("20251104", 1500) + nav("20251105", 1500) + nav("20251106", 1500)
+    later = value("20251104", 1500) + value("20251105", 1500) + value("20251106", 1500)
     ibkr(STARTED, statement(later, cash=cash(), period='fromDate="20251105"'))
     result = api.post("/api/investments/refresh").json()["portfolio"]["performance"]
     assert (result["deposited"], result["gain"], result["return_percent"]) == (500_00, 0, 0)
@@ -287,10 +283,10 @@ def test_deposit_on_the_edge_of_the_period_is_kept(api, ibkr):
 @pytest.mark.parametrize("period", ["", 'fromDate="20251108"', 'fromDate="20251110"'])
 def test_deposit_before_the_first_value_is_stored_once(api, ibkr, period):
     paid = cash(deposit("20251108", "500"))  # Saturday
-    first = nav("20251107", 1000) + nav("20251110", 1500) + nav("20251111", 1500)
+    first = value("20251107", 1000) + value("20251110", 1500) + value("20251111", 1500)
     ibkr(STARTED, statement(first, cash=paid, period='fromDate="20251107"'))
     api.post("/api/investments/refresh")
-    later = nav("20251110", 1500) + nav("20251111", 1500)
+    later = value("20251110", 1500) + value("20251111", 1500)
     for _ in range(2):
         ibkr(STARTED, statement(later, cash=paid, period=period))
         result = api.post("/api/investments/refresh").json()["portfolio"]["performance"]
@@ -393,3 +389,82 @@ def test_time_test_needs_more_than_a_year():
     assert tax_free_on(lot, "STK") == date(2026, 3, 11)
     lot = PortfolioLot(opened_on=date(2024, 2, 29), quantity=1)
     assert tax_free_on(lot, "STK") == date(2025, 3, 1)
+
+
+def refresh(api):
+    return api.post("/api/investments/refresh")
+
+
+def test_return_of_an_account_that_starts_empty(api, ibkr):
+    values = value("20251218", 0) + value("20261208", 1000) + value("20261218", 1020)
+    ibkr(STARTED, statement(values, cash=cash(deposit("20261208", "1000"))))
+    result = refresh(api).json()["portfolio"]["performance"]
+    assert (result["return_percent"], result["time_weighted_percent"]) == (2.0, 2.0)
+
+
+def test_missing_fields_are_reported(api, ibkr):
+    paid = deposit("20261218", "5")
+    for section, field in (
+        ({"cash": cash(paid.replace('type="Deposits/Withdrawals"', ""))}, "Type"),
+        ({"cash": cash(paid.replace('levelOfDetail="DETAIL"', ""))}, "levelOfDetail"),
+        ({"positions": POSITIONS.replace('levelOfDetail="LOT"', "")}, "levelOfDetail"),
+    ):
+        ibkr(STARTED, statement(**section))
+        assert field in refresh(api).json()["detail"]
+
+
+def test_temporary_errors_are_retried(api, ibkr):
+    requests = ibkr(failed(1018), STARTED, statement())
+    assert refresh(api).status_code == 200
+    assert [method for method, _ in requests] == ["SendRequest", "SendRequest", "GetStatement"]
+    ibkr(STARTED, URLError("x"), statement())
+    assert refresh(api).status_code == 200
+    ibkr(STARTED, URLError("x"), URLError("x"))
+    assert refresh(api).status_code == 503
+
+
+def test_unexpected_failure_is_shown_and_keeps_data(api, ibkr, monkeypatch):
+    ibkr(STARTED, statement())
+    refresh(api)
+
+    async def broken(*_):
+        raise RuntimeError("1250")
+
+    monkeypatch.setattr(investments, "save_statement", broken)
+    ibkr(STARTED, statement())
+    assert refresh(api).status_code == 503
+    data = api.get("/api/investments").json()
+    assert "nepodarilo uložiť" in data["error"]
+    assert data["portfolio"]["total"] == 1250_00
+
+
+def test_stopped_download_is_due_again(api, ibkr, monkeypatch):
+    async def stopped(*_):
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(flex, "download", stopped)
+
+    async def run():
+        async with AsyncSession(api.app.state.engine, expire_on_commit=False) as session:
+            with pytest.raises(asyncio.CancelledError):
+                await investments.sync(session)
+        async with AsyncSession(api.app.state.engine) as session:
+            return is_due(await session.get(PortfolioSync, 1), investments.now())
+
+    ibkr()
+    assert api.portal.call(run)
+
+
+def test_long_break_starts_the_return_again(api, ibkr):
+    ibkr(STARTED, statement(value("20250103", 1000) + value("20250106", 1000), cash=cash()))
+    refresh(api)
+    ibkr(STARTED, statement(value("20260601", 6000) + value("20260602", 6000), cash=cash()))
+    result = refresh(api).json()["portfolio"]["performance"]
+    assert (result["since"], result["gain"]) == ("2026-06-01", 0)
+
+
+def test_unreadable_settings_are_reported(api, monkeypatch, tmp_path):
+    (tmp_path / ".env").write_text("IBKR_FLEX_TOKEN=x", encoding="utf-16")
+    monkeypatch.setitem(FlexSettings.model_config, "env_file", tmp_path / ".env")
+    data = api.get("/api/investments").json()
+    assert (data["configured"], "UTF-8" in data["error"]) == (False, True)

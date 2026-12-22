@@ -7,7 +7,8 @@ export const PAD = { top: 16, right: 28, bottom: 28, left: 84 }
 export function ticks(min: number, max: number, count = 4): number[] {
   const low = Math.min(0, min)
   const high = Math.max(0, max)
-  const raw = (high - low || 100) / count
+  // Amounts are whole cents.
+  const raw = Math.max((high - low || 100) / count, 1)
   const power = 10 ** Math.floor(Math.log10(raw))
   const step = [1, 2, 5, 10].map((m) => m * power).find((s) => s >= raw)!
   const first = Math.floor(low / step)

@@ -8,11 +8,12 @@ from datetime import date as Date
 from decimal import ROUND_HALF_UP, Decimal
 from itertools import pairwise
 
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
-from app.config import FlexSettings
+from app.config import flex_access
 from app.dates import add_months
-from app.errors import AppError, ConflictError
+from app.errors import AppError, ConflictError, UnavailableError
 from app.models import (
     PortfolioDeposit,
     PortfolioLot,
@@ -39,6 +40,8 @@ CHECK_EVERY = timedelta(minutes=15)
 RETRY_AFTER = timedelta(hours=4)
 # Assumes that the statement for a US trading day is ready by 6:00 UTC.
 DAY_STARTS = timedelta(hours=6)
+# The exchange is closed for at most a few days in a row.
+LONGEST_BREAK = timedelta(days=7)
 
 logger = logging.getLogger(__name__)
 running = asyncio.Lock()
@@ -99,6 +102,7 @@ async def save_statement(
     session: AsyncSession, statement: FlexStatement, state: PortfolioSync
 ) -> None:
     repository = PortfolioRepository(session)
+    previous = await repository.latest()
     positions: dict[tuple[str, str], list[FlexPosition]] = defaultdict(list)
     for row in statement.positions:
         positions[key(row)].append(row)
@@ -140,13 +144,18 @@ async def save_statement(
             for row in statement.deposits
         ],
     )
-    state.deposits_since = min(state.deposits_since or first_day, first_day)
+    covered_from = statement.from_date or first_day
+    if previous is not None and covered_from - previous.date > LONGEST_BREAK:
+        # Nothing is known about the deposits in between.
+        state.deposits_since = first_day
+    else:
+        state.deposits_since = min(state.deposits_since or first_day, first_day)
 
 
 async def sync(session: AsyncSession) -> None:
     """Downloads the portfolio. A failure is stored and keeps the previous data."""
-    settings = FlexSettings()
-    if settings.token is None or settings.query_id is None:
+    access = flex_access()
+    if access is None:
         raise ConflictError("Prístup do IBKR nie je nastavený.")
     if running.locked():
         raise ConflictError("Investície sa práve sťahujú.")
@@ -156,15 +165,24 @@ async def sync(session: AsyncSession) -> None:
         # Nothing may stay locked in the database while waiting for IBKR.
         await session.commit()
         try:
-            statement = await flex.download(settings.token.get_secret_value(), settings.query_id)
+            statement = await flex.download(*access)
+            await save_statement(session, statement, state)
+            state.succeeded_at, state.error = now(), None
+            await session.commit()
+        except asyncio.CancelledError:
+            # The app is being stopped, the next start should not wait for hours.
+            await store_failure(session, None)
+            raise
         except AppError as error:
             logger.warning("Investments not downloaded: %s", error.detail)
-            state.error = error.detail
-            await session.commit()
+            await store_failure(session, error.detail)
             raise
-        await save_statement(session, statement, state)
-        state.succeeded_at, state.error = now(), None
-        await session.commit()
+        except Exception as error:
+            # Only the type, the message could contain amounts.
+            logger.error("Investments not saved: %s", type(error).__name__)
+            detail = "Investície sa nepodarilo uložiť, skús to znova."
+            await store_failure(session, detail)
+            raise UnavailableError(detail) from error
         logger.info(
             "Investments downloaded: %d position rows, %d lots, %s deposits, %d days up to %s",
             len(statement.positions),
@@ -173,6 +191,14 @@ async def sync(session: AsyncSession) -> None:
             len(statement.values),
             max(value.reportDate for value in statement.values),
         )
+
+
+async def store_failure(session: AsyncSession, detail: str | None) -> None:
+    """Keeps the previous data. Without a detail the download is due again right away."""
+    await session.rollback()
+    values = {"error": detail} if detail else {"attempted_at": None}
+    await session.execute(update(PortfolioSync).values(**values))
+    await session.commit()
 
 
 def is_due(state: PortfolioSync | None, at: datetime) -> bool:
@@ -189,17 +215,20 @@ def is_due(state: PortfolioSync | None, at: datetime) -> bool:
 
 async def sync_daily(engine: AsyncEngine) -> None:
     """Runs in the background as long as the app does."""
-    configured = FlexSettings().token is not None and FlexSettings().query_id is not None
-    logger.info("IBKR access is %s", "configured" if configured else "not configured")
+    configured = None
     while True:
         try:
-            settings = FlexSettings()
-            if settings.token is not None and settings.query_id is not None:
+            access = flex_access()
+            if configured != (access is not None):
+                configured = access is not None
+                logger.info("IBKR access is %s", "configured" if configured else "not configured")
+            if configured:
                 async with AsyncSession(engine, expire_on_commit=False) as session:
                     if is_due(await PortfolioRepository(session).sync_state(), now()):
                         await sync(session)
-        except AppError:
-            pass  # stored by sync and shown to the user
+        except AppError as error:
+            # Failures of a download are stored and shown to the user.
+            logger.info("Investments are not up to date: %s", error.detail)
         except Exception as error:
             # Only the type, the message could contain the request URL with the token.
             logger.error("Investments download failed: %s", type(error).__name__)
@@ -234,8 +263,10 @@ def performance(
     if len(history) < 2:
         return None
     first, last = history[0], history[-1]
-    days = (last.date - first.date).days
     deposits = [row for row in deposits if row.date <= last.date]
+    # An account that starts empty has nothing to earn on before the first deposit.
+    start = deposits[0].date if first.total == 0 and deposits else first.date
+    days = max((last.date - start).days, 1)
     gain = last.total - first.total - sum(row.amount_base for row in deposits)
     invested = first.total + sum(
         row.amount_base * (last.date - row.date).days / days for row in deposits
@@ -338,13 +369,17 @@ async def build_portfolio(session: AsyncSession, today: Date) -> Portfolio | Non
 
 
 async def build_investments(session: AsyncSession) -> Investments:
-    settings = FlexSettings()
+    error = None
+    try:
+        configured = flex_access() is not None
+    except AppError as failure:
+        configured, error = False, failure.detail
     state = await PortfolioRepository(session).sync_state()
     return Investments(
-        configured=settings.token is not None and settings.query_id is not None,
+        configured=configured,
         updated_at=state.succeeded_at.replace(tzinfo=UTC)
         if state is not None and state.succeeded_at is not None
         else None,
-        error=state.error if state is not None else None,
+        error=error or (state.error if state is not None else None),
         portfolio=await build_portfolio(session, datetime.now().date()),
     )

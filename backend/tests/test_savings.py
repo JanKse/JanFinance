@@ -51,3 +51,29 @@ def test_default_tax_and_savings_only_fields(api, add_account):
     assert [a["tax_rate"] for a in api.get("/api/accounts").json()] == [19, 15, 0]
     body = {"name": "Bežný", "kind": "bezny", "opened_on": "2026-01-01", "rate": 1}
     assert api.post("/api/accounts", json=body).status_code == 422
+
+
+def test_new_rate_does_not_change_the_past(api, add_account):
+    id = add_account("Sporenie", "sporiaci", 10_000_00, rate=3.65)
+    body = {"name": "S", "kind": "sporiaci", "opening": 10_000_00, "opened_on": "2026-01-01"}
+
+    def change(rate, since):
+        json = {**body, "rate": rate, "rate_since": since}
+        return api.put(f"/api/accounts/{id}", json=json).status_code
+
+    assert change(0, "2026-02-11") == 200
+    assert pending(api, id, date(2026, 4, 1)) == [(1, 31_00, 5_89, 25_11), (2, 10_03, 1_91, 8_12)]
+    assert api.get("/api/accounts").json()[0]["rate"] == 0
+    # A correction from the beginning replaces everything.
+    assert change(7.3, "2026-01-01") == 200
+    assert pending(api, id, date(2026, 2, 1)) == [(1, 62_00, 11_78, 50_22)]
+    assert change(1, "2099-01-01") == 422
+
+
+def test_credited_interest_stays_on_its_account(api, add_account):
+    id, other = add_account("A", "sporiaci", 10_000_00, rate=3.65), add_account("B")
+    row = api.post(f"/api/accounts/{id}/interest", json={"month": "2026-01-01"}).json()
+    url = f"/api/transactions/{row['id']}"
+    body = {key: value for key, value in row.items() if key != "id"}
+    assert api.put(url, json={**body, "account_id": other}).status_code == 422
+    assert api.put(url, json={**body, "amount": 1}).status_code == 200

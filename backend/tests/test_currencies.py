@@ -1,7 +1,9 @@
 from datetime import date, timedelta
+from http.client import IncompleteRead
 from io import BytesIO
 
 import pytest
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Currency, ExchangeRate
@@ -74,6 +76,12 @@ def test_rate_is_cached_and_survives_outage(api, monkeypatch):
     api.portal.call(store_yesterdays_rate)
     assert api.get("/api/rates/eur-czk").json()["czk_per_eur"] == 24.0
 
+    # The next requests do not wait for the broken service again.
+    calls.clear()
+    assert api.get("/api/rates/eur-czk").json()["czk_per_eur"] == 24.0
+    assert calls == []
+
+    rates.failed_at["CZK"] -= rates.RETRY_AFTER
     monkeypatch.setattr(rates, "fetch", lambda _currency: (date.today(), 26.0))
     assert api.get("/api/rates/eur-czk").json()["czk_per_eur"] == 26.0
     monkeypatch.setattr(rates, "fetch", fail)
@@ -90,3 +98,34 @@ def test_malformed_rate_is_rejected(monkeypatch):
     body = b'[{"date": "2026-12-18", "base": "EUR", "quote": "CZK", "rate": 24.5}]'
     monkeypatch.setattr(rates, "urlopen", lambda *_, **__: BytesIO(body))
     assert REAL_FETCH("CZK") == (date(2026, 12, 18), 24.5)
+
+
+def test_incomplete_response_uses_the_stored_rate(api, add_account, monkeypatch):
+    add_account("Koruny", currency="CZK", opening=25_00)
+    assert api.get("/api/overview").json()["total_eur"] == 1_00
+
+    async def make_old():
+        async with AsyncSession(api.app.state.engine) as session:
+            await session.execute(update(ExchangeRate).values(fetched_on=date(2026, 1, 1)))
+            await session.commit()
+
+    def fail(_currency):
+        raise IncompleteRead(b"")
+
+    api.portal.call(make_old)
+    monkeypatch.setattr(rates, "fetch", fail)
+    assert api.get("/api/overview").json()["total_eur"] == 1_00
+
+
+def test_goal_is_not_saved_without_a_rate(api, add_account, monkeypatch):
+    def fail(_currency):
+        raise OSError
+
+    monkeypatch.setattr(rates, "fetch", fail)
+    main = add_account()
+    savings = add_account("Koruny", "sporiaci", currency="CZK")
+    plan = {"main_account_id": main, "monthly_expenses": 0}
+    api.put("/api/plan", json=plan)
+    goal = {"name": "A", "target": 1, "account_id": savings}
+    assert api.post("/api/goals", json=goal).status_code == 503
+    assert api.get("/api/goals").json() == []

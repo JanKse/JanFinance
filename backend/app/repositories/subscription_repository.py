@@ -2,6 +2,7 @@ from datetime import date
 
 from sqlalchemy import select
 
+from app.dates import month_end
 from app.models import Subscription, SubscriptionPayment, SubscriptionType
 from app.repositories.base import Repository
 
@@ -26,5 +27,9 @@ class SubscriptionPaymentRepository(Repository[SubscriptionPayment]):
     model = SubscriptionPayment
 
     async def is_paid(self, subscription_id: int, due: date) -> bool:
-        query = select(SubscriptionPayment).filter_by(subscription_id=subscription_id, due=due)
-        return await self.session.scalar(query) is not None
+        """Whether the month of the due date is paid. The day can change in the meantime."""
+        query = select(SubscriptionPayment).where(
+            SubscriptionPayment.subscription_id == subscription_id,
+            SubscriptionPayment.due.between(due.replace(day=1), month_end(due)),
+        )
+        return (await self.session.scalars(query)).first() is not None

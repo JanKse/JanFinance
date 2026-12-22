@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { money, moneyInput, parseMoney, parseNumber } from './format'
+import { axisMoney, money, moneyInput, parseMoney, parseNumber } from './format'
 
 test('parseMoney rozumie slovenskému aj bodkovému zápisu', () => {
   expect(parseMoney('1 234,50')).toBe(123450)
@@ -30,4 +30,10 @@ test('suma sa po úprave vo formulári nezmení', () => {
 test('money ukáže menu', () => {
   expect(money(123450)).toMatch(/1\s234,50\s€/)
   expect(money(2500, 'CZK')).toMatch(/25,00\sKč/)
+})
+
+test('popisky osi sa neopakujú a veľké sumy sú skrátené', () => {
+  expect([0, 50, 100].map(axisMoney([0, 50, 100])).map((s) => s.replace(/\s/g, ' '))).toEqual(['0,00 €', '0,50 €', '1,00 €'])
+  expect(axisMoney([0, 10000])(10000)).toMatch(/^100\s€$/)
+  expect(axisMoney([0, 2_000_000_000])(2_000_000_000)).toMatch(/^20\smil\.\s€$/)
 })

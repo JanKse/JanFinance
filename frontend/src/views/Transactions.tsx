@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { AccountOptions, Amount, Choice, Empty, FormDialog, FormField, Header, Load, Pair, Row, Rows, ViewLink } from '@/components/app'
+import { AccountOptions, Amount, Choice, DateInput, Empty, FormDialog, FormField, Header, Load, Pair, Row, Rows, ViewLink } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
-import { CATEGORIES, mutate, TYPE_LABEL, useData, type Account, type Rate, type Transaction, type TransactionType } from '@/lib/api'
+import { CATEGORIES, mutate, TYPE_LABEL, useData, useTransactions, type Account, type Rate, type Transaction, type TransactionType } from '@/lib/api'
 import { fmtDate, today } from '@/lib/date'
 import { money, moneyInput, parseMoney } from '@/lib/format'
 
@@ -31,6 +31,7 @@ export function TransactionForm({ transaction: t, accounts, accountId, onClose }
   const [from, setFrom] = useState(t?.account_id ?? accountId ?? accounts[0].id)
   const [to, setTo] = useState(t?.to_account_id ?? accounts.find((a) => a.id !== from)?.id)
   const [amount, setAmount] = useState(t ? moneyInput(t.amount) : '')
+  const [category, setCategory] = useState(t?.category ?? '')
   const source = accounts.find((a) => a.id === from)!
   const target = accounts.find((a) => a.id === to)
   const exchange = type === 'prevod' && target !== undefined && target.currency !== source.currency
@@ -58,7 +59,7 @@ export function TransactionForm({ transaction: t, accounts, accountId, onClose }
         <FormField label={`Suma (${source.currency})`}>
           <Input name="amount" inputMode="decimal" required value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus />
         </FormField>
-        <FormField label="Dátum"><Input name="date" type="date" required defaultValue={t?.date ?? today()} /></FormField>
+        <FormField label="Dátum"><DateInput name="date" required defaultValue={t?.date ?? today()} /></FormField>
       </Pair>
       <FormField label={type === 'prevod' ? 'Z účtu' : 'Účet'}>
         <NativeSelect className="w-full" value={from} onChange={(e) => setFrom(Number(e.target.value))}><AccountOptions accounts={accounts} /></NativeSelect>
@@ -76,7 +77,7 @@ export function TransactionForm({ transaction: t, accounts, accountId, onClose }
         </>
       ) : (
         <FormField label="Kategória">
-          <Input name="category" list="categories" defaultValue={t?.category} />
+          <Input name="category" list="categories" value={category} onChange={(e) => setCategory(e.target.value)} />
         </FormField>
       )}
       <datalist id="categories">{CATEGORIES.map((c) => <option key={c} value={c} />)}</datalist>
@@ -130,8 +131,7 @@ export function TransactionRows({ rows, accounts, shown, onEdit }: TransactionRo
 export function Transactions() {
   const accounts = useData<Account[]>('/accounts')
   const [filter, setFilter] = useState('')
-  const [limit, setLimit] = useState(PAGE)
-  const transactions = useData<Transaction[]>(`/transactions?limit=${limit}${filter && `&account_id=${filter}`}`)
+  const { transactions, hasMore, loadMore } = useTransactions(PAGE, filter ? Number(filter) : undefined)
   const [editing, setEditing] = useState<Transaction | 'new' | null>(null)
   return (
     <>
@@ -145,7 +145,7 @@ export function Transactions() {
           return (
             <>
               <FormField label="Zobraziť účet">
-                <NativeSelect value={filter} onChange={(e) => { setFilter(e.target.value); setLimit(PAGE) }}>
+                <NativeSelect value={filter} onChange={(e) => setFilter(e.target.value)}>
                   <option value="">Všetky účty</option>
                   <AccountOptions accounts={all} />
                 </NativeSelect>
@@ -155,12 +155,12 @@ export function Transactions() {
                   rows.length === 0 ? <Empty>Zatiaľ žiadne transakcie.</Empty> : (
                     <>
                       <TransactionRows rows={rows} accounts={all} shown={shown} onEdit={setEditing} />
-                      {rows.length === limit && limit < 1000 && <Button variant="outline" size="sm" onClick={() => setLimit(limit + PAGE)}>Načítať staršie</Button>}
+                      {hasMore && <Button variant="outline" size="sm" onClick={loadMore}>Načítať staršie</Button>}
                     </>
                   )
                 }
               </Load>
-              {editing && <TransactionForm transaction={editing === 'new' ? undefined : editing} accounts={all} onClose={() => setEditing(null)} />}
+              {editing && <TransactionForm transaction={editing === 'new' ? undefined : editing} accounts={all} accountId={shown ?? undefined} onClose={() => setEditing(null)} />}
             </>
           )
         }}

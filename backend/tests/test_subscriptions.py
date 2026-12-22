@@ -117,3 +117,25 @@ def test_recurring_income(api, add_account):
     assert api.get("/api/plan").json()["income"]["amount"] == 510_00
     points = api.get("/api/projection", params={"months": 1}).json()
     assert [p["total_eur"] for p in points] == [510_00, 510_00 + 510_00 - 9_99]
+
+
+def test_deleted_payment_is_offered_again(api, add_account):
+    id = create(api, add_account()).json()["id"]
+    first = pay(api, id).json()
+    pay(api, id, "2026-02-28")
+    api.delete(f"/api/transactions/{first['id']}")
+
+    def next_due():
+        return api.get("/api/subscriptions").json()[0]["next_due"]
+
+    assert next_due() == "2026-01-31"
+    assert pay(api, id).status_code == 201
+    assert next_due() == "2026-03-31"  # February stays paid
+
+
+def test_month_is_paid_once_even_with_another_day(api, add_account):
+    sub = create(api, add_account()).json()
+    pay(api, sub["id"])
+    body = {**sub, "next_due": "2026-01-20", "due_day": 20}
+    assert api.put(f"/api/subscriptions/{sub['id']}", json=body).status_code == 200
+    assert pay(api, sub["id"], "2026-01-20").status_code == 409

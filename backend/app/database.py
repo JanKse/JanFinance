@@ -3,9 +3,7 @@
 import asyncio
 import logging
 import os
-import sqlite3
 from collections.abc import AsyncIterator, Callable
-from contextlib import closing
 from pathlib import Path
 from typing import Annotated
 
@@ -17,6 +15,8 @@ from fastapi import Depends, Request
 from sqlalchemy import Connection, event
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
+
+from app.copy_db import copy_database
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_PATH = BACKEND_DIR / "janfinance.db"
@@ -31,7 +31,8 @@ class Base(DeclarativeBase):
 def make_engine(url: str | None = None, **options) -> AsyncEngine:
     if url is None:
         url = f"sqlite+aiosqlite:///{os.environ.get('JANFINANCE_DB', DEFAULT_PATH)}"
-    engine = create_async_engine(url, **options)
+    # Errors would otherwise put amounts and notes to the log.
+    engine = create_async_engine(url, hide_parameters=True, **options)
 
     @event.listens_for(engine.sync_engine, "connect")
     def enable_foreign_keys(connection, _record):
@@ -77,8 +78,7 @@ def back_up(database: Path, revision: str) -> Path:
     target = database.with_name(f"{database.stem}-pred-migraciou-{revision}.db")
     unfinished = target.with_suffix(".db-tmp")
     unfinished.unlink(missing_ok=True)
-    with closing(sqlite3.connect(database)) as source, closing(sqlite3.connect(unfinished)) as copy:
-        source.backup(copy)
+    copy_database(database, unfinished)
     unfinished.replace(target)
     return target
 

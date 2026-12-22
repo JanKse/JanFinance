@@ -3,6 +3,7 @@
 The app only suggests it. It is recorded once confirmed, with a corrected amount if needed.
 """
 
+from collections import defaultdict
 from datetime import date as Date
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -12,9 +13,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.dates import add_months, month_end
 from app.errors import ConflictError, InvalidError, found
 from app.models import Account, AccountKind, InterestPosting, Transaction, TransactionType
-from app.repositories import AccountRepository, InterestRepository, TransactionRepository
+from app.repositories import (
+    AccountRateRepository,
+    AccountRepository,
+    InterestRepository,
+    TransactionRepository,
+)
 from app.schemas.interest import InterestIn, InterestMonth, InterestOut
 from app.schemas.transaction import TransactionIn
+from app.services.income import deposit_shares
+from app.services.outlook import Outlook
 from app.services.transactions import add_transaction
 
 
@@ -33,22 +41,29 @@ async def pending_interest(
     session: AsyncSession, account: Account, today: Date
 ) -> list[InterestOut]:
     """Suggestions for finished months not credited yet, oldest first."""
-    if account.kind != AccountKind.sporiaci or account.rate == 0:
+    rates = await AccountRateRepository(session).for_account(account.id)
+    if account.kind != AccountKind.sporiaci or not any(row.rate for row in rates):
         return []
     posted = await InterestRepository(session).posted_months(account.id)
     changes = await TransactionRepository(session).daily_changes(account.id)
-    daily_rate = Decimal(str(account.rate)) / 100 / 365
     result = []
     balance, day = account.opening, account.opened_on
     while (end := month_end(day)) < today:
-        month, total = day.replace(day=1), 0
+        month = day.replace(day=1)
+        totals: dict[float, int] = defaultdict(int)  # sums of daily balances by rate
         while day <= end:
             balance += changes.get(day, 0)
-            total += max(balance, 0)
+            while len(rates) > 1 and rates[1].since <= day:
+                rates.pop(0)
+            totals[rates[0].rate] += max(balance, 0)
             day += timedelta(days=1)
         if month in posted:
             continue
-        gross, tax, net = after_tax(total * daily_rate, account.tax_rate)
+        interest = sum(
+            (total * (Decimal(str(rate)) / 100 / 365) for rate, total in totals.items()), Decimal(0)
+        )
+        # The tax is withheld when the interest is credited, at the end of the month.
+        gross, tax, net = after_tax(interest, rates[0].tax_rate)
         if net > 0:
             result.append(InterestOut(month=month, gross=gross, tax=tax, net=net))
             balance += net  # the next month earns interest on this suggestion too
@@ -61,9 +76,8 @@ def monthly_interest(balance: int, account: Account) -> tuple[int, int, int]:
     return after_tax(gross, account.tax_rate)
 
 
-def savings_step(balance: int, account: Account, deposit: int | None = None) -> int:
-    """Balance a month later: average net interest plus the planned (or given) deposit."""
-    deposit = account.monthly_deposit if deposit is None else deposit
+def savings_step(balance: int, account: Account, deposit: int) -> int:
+    """Balance a month later: average net interest plus the deposit."""
     return balance + monthly_interest(balance, account)[2] + deposit
 
 
@@ -76,14 +90,16 @@ async def project_interest(
     if account.rate == 0 and account.monthly_deposit == 0:
         return []
     balance = await AccountRepository(session).balance(account, today)
+    shares, outlook = await deposit_shares(session, today), await Outlook.load(session, today)
+    deposit = int(account.monthly_deposit * shares.expected)
     result = []
     for count in range(months):
         gross, tax, net = monthly_interest(balance, account)
-        balance = savings_step(balance, account)
+        balance = savings_step(balance, account, deposit) + outlook.change(account, count + 1)
         result.append(
             InterestMonth(
                 month=add_months(today.replace(day=1), count),
-                deposit=account.monthly_deposit,
+                deposit=deposit,
                 gross=gross,
                 tax=tax,
                 net=net,

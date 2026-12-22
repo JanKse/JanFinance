@@ -38,13 +38,12 @@ async def build_history(session: AsyncSession, months: int, today: Date) -> list
 
     points = []
     while month <= this_month:
-        # The last point matches the overview, which counts every account.
         day = today if month == this_month else month_end(month)
         balances = {
             account.id: account.opening
             + sum(amount for date, amount in changes[account.id].items() if date <= day)
             for account in accounts
-            if account.opened_on <= day or month == this_month
+            if account.opened_on <= day
         }
         value = next((value for value in reversed(portfolio) if value.date <= day), None)
         investments = converter.to_eur(value.total, value.currency) if value else None

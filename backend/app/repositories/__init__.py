@@ -1,5 +1,6 @@
 """Database queries. Repositories never commit, the caller decides what belongs together."""
 
+from app.repositories.account_rate_repository import AccountRateRepository
 from app.repositories.account_repository import AccountRepository
 from app.repositories.car_repository import CarCostRepository, CarRepository
 from app.repositories.goal_repository import GoalRepository
@@ -14,6 +15,7 @@ from app.repositories.subscription_repository import (
 from app.repositories.transaction_repository import TransactionRepository
 
 __all__ = [
+    "AccountRateRepository",
     "AccountRepository",
     "CarCostRepository",
     "CarRepository",

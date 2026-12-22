@@ -18,7 +18,7 @@ npm install
 npm run dev
 ```
 
-Aplikácia je potom na <http://localhost:5173>, popis API na <http://localhost:8010/docs>.
+Aplikácia je potom na <http://localhost:5173>, popis API na <http://localhost:8010/docs> (iba pri vývoji, stránka načítava skript z cdn.jsdelivr.net).
 
 ## Nasadenie v Dockeri (WSL)
 
@@ -36,27 +36,40 @@ Databáza je vo volume `janfinance-data`, oddelená od vývojovej databázy `bac
 Prenesenie vývojovej databázy do Dockeru, pri vypnutom vývojovom backende. Prepíše dáta v Dockeri:
 
 ```bash
-docker compose up -d --build
+docker compose build
 docker compose stop
-docker compose run --rm --user root -v ./backend/janfinance.db:/import.db:ro app sh -c "cp /import.db /data/janfinance.db && chown app:app /data/janfinance.db"
-docker compose start
+docker compose run --rm app python -m app.copy_db /data/janfinance.db /data/pred-obnovou.db
+docker compose run --rm -v ./backend:/import app python -m app.copy_db /import/janfinance.db /data/janfinance.db
+docker compose up -d
 ```
+
+Druhý `run` potrebuje, aby priečinok `backend` mohol čítať aj iný používateľ, vo WSL na `/mnt/c` to platí. Pôvodné dáta ostanú vo volume v súbore `pred-obnovou.db`. Pri prvom nasadení, keď vo volume ešte databáza nie je, prvý `run` vynechaj.
 
 Záloha:
 
 ```bash
+docker compose exec app python -m app.copy_db /data/janfinance.db /tmp/zaloha.db
+docker compose cp app:/tmp/zaloha.db ./janfinance-zaloha.db
+```
+
+Aplikácia pri tom môže bežať. Samotný súbor databázy nekopíruj, posledné zmeny môžu byť ešte v žurnále vedľa neho.
+
+Obnovenie zo zálohy, prepíše dáta v Dockeri a pôvodné odloží do `/data/pred-obnovou.db`:
+
+```bash
 docker compose stop
-docker compose cp app:/data/janfinance.db ./janfinance-zaloha.db
-docker compose start
+docker compose run --rm app python -m app.copy_db /data/janfinance.db /data/pred-obnovou.db
+docker compose run --rm -v .:/import app python -m app.copy_db /import/janfinance-zaloha.db /data/janfinance.db
+docker compose up -d
 ```
 
 Token IBKR sa číta z `backend/.env`, do obrazu sa nekopíruje. Po jeho zmene spusti znova `docker compose up -d`.
 
 ## Dáta
 
-Pri vývoji je všetko v súbore `backend/janfinance.db`, ktorý sa do gitu neukladá. Zálohuj ho skopírovaním pri vypnutom backende. Iné miesto nastaví premenná `JANFINANCE_DB`.
+Pri vývoji je všetko v súbore `backend/janfinance.db`, ktorý sa do gitu neukladá. Zálohuj ho príkazom `uv run python -m app.copy_db janfinance.db zaloha.db` v priečinku `backend`. Iné miesto nastaví premenná `JANFINANCE_DB`.
 
-Aplikácia nemá prihlasovanie, preto má bežať len na tomto počítači. Von sa pýta jedine na kurzy mien (Frankfurter API, kurzy ECB) a na výpis z IBKR, ak ho nastavíš.
+Aplikácia nemá prihlasovanie, preto má bežať len na tomto počítači. Odpovedá iba na adresách `localhost` a `127.0.0.1`. Von sa pýta jedine na kurzy mien (Frankfurter API, kurzy ECB) a na výpis z IBKR, ak ho nastavíš.
 
 ## Investície z IBKR
 
@@ -66,7 +79,7 @@ Aplikácia si raz denne stiahne pozície a hodnotu portfólia cez IBKR Flex Web 
 2. Vytvor Activity Flex Query pre jeden účet so sekciami:
    - Net Asset Value (NAV) in Base: Currency, Report Date, Cash, Total
    - Open Positions (úrovne Summary aj Lot): Symbol, Description, Asset Class, Conid, ISIN, Currency, FX Rate to Base, Quantity, Mark Price, Position Value, Cost Basis Money, FIFO Unrealized P/L, Open Price, Open Date Time, Level of Detail
-   - Cash Transactions (nepovinná): typ Deposits & Withdrawals, polia Currency, FX Rate to Base, Report Date, Type, Amount, Level of Detail. Z nej sa počíta výnos očistený od vkladov.
+   - Cash Transactions (nepovinná): typ Deposits & Withdrawals, polia Currency, FX Rate to Base, Report Date, Type, Amount, Level of Detail. Z nej sa počíta výnos očistený od vkladov. Akcie presunuté od iného brokera v nej nie sú, výnos ich zaráta ako zisk.
 3. Nastav formát XML, obdobie Last 365 Calendar Days (z neho vznikne história) a dátum yyyyMMdd. Ulož a zapíš si Query ID.
 4. Vo Flex Web Service Configuration službu zapni a vygeneruj token. Predvolene platí len 6 hodín, vyber najdlhšiu platnosť.
 5. Skopíruj `backend/.env.example` do `backend/.env` a doplň token a Query ID. Súbor `.env` sa do gitu neukladá a token nikomu neposielaj.

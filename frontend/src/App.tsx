@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { ErrorBoundary } from '@/components/app'
 import { LoadingBar } from '@/components/LoadingBar'
 import { cn } from '@/lib/utils'
 import { AccountDetail } from '@/views/AccountDetail'
@@ -55,7 +56,9 @@ export function App() {
           </a>
         ))}
       </nav>
-      <main key={hash} className="grid min-w-0 content-start gap-6 px-4 pt-5 pb-12 md:px-6 md:pt-8">{active === 'ucty' && detail ? <AccountDetail id={Number(detail)} /> : <View />}</main>
+      <main key={hash} className="grid min-w-0 content-start gap-6 px-4 pt-5 pb-12 md:px-6 md:pt-8">
+        <ErrorBoundary>{active === 'ucty' && detail ? <AccountDetail id={Number(detail)} /> : <View />}</ErrorBoundary>
+      </main>
     </div>
   )
 }
