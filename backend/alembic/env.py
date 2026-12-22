@@ -6,7 +6,7 @@ from sqlalchemy import Connection
 
 # Importing the models registers all tables in Base.metadata.
 from app import models  # noqa: F401
-from app.database import Base, make_engine
+from app.database import Base, make_engine, migrate
 
 
 def run(connection: Connection) -> None:
@@ -18,8 +18,7 @@ def run(connection: Connection) -> None:
 
 async def run_from_command_line() -> None:
     engine = make_engine()
-    async with engine.begin() as connection:
-        await connection.run_sync(run)
+    await migrate(engine, run)
     await engine.dispose()
 
 
