@@ -1,5 +1,4 @@
 import { BarChart } from '@/components/BarChart'
-import { useState } from 'react'
 import { AccountOptions } from '@/components/app'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { NativeSelect } from '@/components/ui/native-select'
@@ -22,9 +21,16 @@ export function BalanceChart({ account, points }: { account: Account; points: Ba
   )
 }
 
+interface AccountChartProps {
+  points: BalancePoint[]
+  accounts: Account[]
+  /** Kept by the screen, so that another period does not reset it. The first account by default. */
+  selected: number | null
+  onSelect: (id: number) => void
+}
+
 /** Balances of the account picked in the card. */
-export function AccountChart({ points, accounts }: { points: BalancePoint[]; accounts: Account[] }) {
-  const [selected, setSelected] = useState(accounts[0].id)
+export function AccountChart({ points, accounts, selected, onSelect }: AccountChartProps) {
   const account = accounts.find((a) => a.id === selected) ?? accounts[0]
   return (
     <Card>
@@ -32,7 +38,7 @@ export function AccountChart({ points, accounts }: { points: BalancePoint[]; acc
         <CardTitle>Zostatok účtu</CardTitle>
         <CardDescription>V mene účtu ({account.currency})</CardDescription>
         <CardAction>
-          <NativeSelect aria-label="Účet v grafe" value={account.id} onChange={(e) => setSelected(Number(e.target.value))}>
+          <NativeSelect aria-label="Účet v grafe" value={account.id} onChange={(e) => onSelect(Number(e.target.value))}>
             <AccountOptions accounts={accounts} />
           </NativeSelect>
         </CardAction>

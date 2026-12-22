@@ -220,6 +220,7 @@ export interface Investments {
 
 export interface InterestMonth {
   month: string
+  /** The planned deposit, or the part the income can cover. */
   deposit: number
   gross: number
   tax: number
@@ -256,7 +257,7 @@ function message(status: number, detail: unknown): string {
     const own = detail.map((d) => String(d.msg)).filter((m) => m.startsWith('Value error, '))
     return own.length ? own.map((m) => m.slice(13)).join(' ') : 'Skontroluj vyplnené údaje.'
   }
-  return status >= 500 ? 'Server neodpovedá. Beží backend?' : 'Požiadavka zlyhala.'
+  return status >= 500 ? 'Server zlyhal alebo nebeží. Podrobnosti sú v logoch backendu.' : 'Požiadavka zlyhala.'
 }
 
 // Running requests, shown by the loading bar.
@@ -308,12 +309,17 @@ const subscribe = (listener: () => void) => {
 
 export async function mutate(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown) {
   await request(method, path, body)
+  reload()
+}
+
+export function reload() {
   version++
   listeners.forEach((listener) => listener())
 }
 
 export interface Loaded<T> {
   data?: T
+  /** With data when only the reload has failed. */
   error?: string
 }
 
@@ -325,9 +331,45 @@ export function useData<T>(path: string): Loaded<T> {
     let live = true
     request<T>('GET', path).then(
       (data) => live && setState({ path, data }),
-      (error: Error) => live && setState({ path, error: error.message }),
+      (error: Error) => live && setState((old) => ({ path, data: old.path === path ? old.data : undefined, error: error.message })),
     )
     return () => void (live = false)
   }, [path, current])
   return state.path === path ? state : {}
+}
+
+/** Most rows the backend returns at once. */
+const MAX_PAGE = 1000
+
+/** The newest transactions, more on request. Loaded rows stay on screen meanwhile. */
+export function useTransactions(size: number, accountId?: number) {
+  const current = useSyncExternalStore(subscribe, () => version)
+  const filter = accountId === undefined ? '' : `&account_id=${accountId}`
+  const [wanted, setWanted] = useState({ filter, count: size })
+  const count = wanted.filter === filter ? wanted.count : size
+  const [state, setState] = useState<Loaded<Transaction[]> & { filter: string }>({ filter })
+  useEffect(() => {
+    let live = true
+    async function load() {
+      const rows: Transaction[] = []
+      while (rows.length < count) {
+        const limit = Math.min(count - rows.length, MAX_PAGE)
+        const page = await request<Transaction[]>('GET', `/transactions?limit=${limit}&offset=${rows.length}${filter}`)
+        rows.push(...page)
+        if (page.length < limit) break
+      }
+      return rows
+    }
+    load().then(
+      (data) => live && setState({ filter, data }),
+      (error: Error) => live && setState((old) => ({ filter, data: old.filter === filter ? old.data : undefined, error: error.message })),
+    )
+    return () => void (live = false)
+  }, [filter, count, current])
+  const transactions: Loaded<Transaction[]> = state.filter === filter ? state : {}
+  return {
+    transactions,
+    hasMore: transactions.data !== undefined && transactions.data.length >= count,
+    loadMore: () => setWanted({ filter, count: count + size }),
+  }
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Amount, Empty, FormDialog, FormField, Header, Load, Pair, Row, Rows, ViewLink } from '@/components/app'
+import { Amount, DateInput, Empty, FormDialog, FormField, Header, Load, Pair, Row, Rows, ViewLink } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
@@ -13,6 +13,9 @@ export function AccountForm({ account, onClose }: { account?: Account; onClose: 
   const [kind, setKind] = useState<AccountKind>(account?.kind ?? 'bezny')
   const [currency, setCurrency] = useState<Currency>(account?.currency ?? 'EUR')
   const savings = kind === 'sporiaci'
+  const [rate, setRate] = useState(account ? numberInput(account.rate) : '')
+  const [tax, setTax] = useState(account ? numberInput(account.tax_rate) : TAX[currency])
+  const rateChanged = account && savings && (rate !== numberInput(account.rate) || tax !== numberInput(account.tax_rate))
   return (
     <FormDialog
       title={account ? 'Upraviť účet' : 'Nový účet'}
@@ -28,6 +31,7 @@ export function AccountForm({ account, onClose }: { account?: Account; onClose: 
             rate: v.number('rate', 'Úrok') ?? 0,
             tax_rate: v.number('tax_rate', 'Daň z úroku'),
             monthly_deposit: v.money('monthly_deposit', 'Mesačný vklad', { min: 0 }),
+            ...(rateChanged && { rate_since: v.date('rate_since') }),
           }),
         })
       }
@@ -41,7 +45,7 @@ export function AccountForm({ account, onClose }: { account?: Account; onClose: 
           </NativeSelect>
         </FormField>
         <FormField label="Mena" hint={account && 'Mena sa po vytvorení nedá zmeniť.'}>
-          <NativeSelect className="w-full" value={currency} disabled={!!account} onChange={(e) => setCurrency(e.target.value as Currency)}>
+          <NativeSelect className="w-full" value={currency} disabled={!!account} onChange={(e) => { setCurrency(e.target.value as Currency); setTax(TAX[e.target.value as Currency]) }}>
             <option>EUR</option>
             <option>CZK</option>
           </NativeSelect>
@@ -51,18 +55,24 @@ export function AccountForm({ account, onClose }: { account?: Account; onClose: 
         <FormField label={`Počiatočný zostatok (${currency})`}>
           <Input name="opening" inputMode="decimal" required defaultValue={moneyInput(account?.opening ?? 0)} />
         </FormField>
-        <FormField label="Ku dňu"><Input name="opened_on" type="date" required defaultValue={account?.opened_on ?? today()} /></FormField>
+        <FormField label="Ku dňu"><DateInput name="opened_on" required defaultValue={account?.opened_on ?? today()} /></FormField>
       </Pair>
+      {account?.kind === 'sporiaci' && !savings && <p className="text-muted-foreground">Zmenou typu sa zruší úrok aj plánovaný vklad a nepotvrdené úroky sa prestanú ponúkať.</p>}
       {savings && (
         <>
           <Pair>
             <FormField label="Ročný úrok (%)">
-              <Input name="rate" inputMode="decimal" required defaultValue={account ? numberInput(account.rate) : ''} />
+              <Input name="rate" inputMode="decimal" required value={rate} onChange={(e) => setRate(e.target.value)} />
             </FormField>
             <FormField label="Daň z úroku (%)">
-              <Input key={currency} name="tax_rate" inputMode="decimal" required defaultValue={account ? numberInput(account.tax_rate) : TAX[currency]} />
+              <Input name="tax_rate" inputMode="decimal" required value={tax} onChange={(e) => setTax(e.target.value)} />
             </FormField>
           </Pair>
+          {rateChanged && (
+            <FormField label="Nový úrok platí od" hint="Dovtedy sa ráta pôvodný úrok. Ak len opravuješ preklep, zadaj deň založenia účtu.">
+              <DateInput name="rate_since" required max={today()} defaultValue={today()} />
+            </FormField>
+          )}
           <FormField label={`Plánovaný mesačný vklad (${currency})`} hint="Použije sa v projekcii a pri odhade splnenia cieľa.">
             <Input name="monthly_deposit" inputMode="decimal" required defaultValue={moneyInput(account?.monthly_deposit ?? 0)} />
           </FormField>

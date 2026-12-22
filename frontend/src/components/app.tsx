@@ -1,11 +1,12 @@
-import { cloneElement, useId, useState, type ReactElement, type ReactNode } from 'react'
+import { cloneElement, Component, useId, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { mutate, type Account, type Loaded } from '@/lib/api'
+import { mutate, reload, type Account, type Loaded } from '@/lib/api'
 import { money, parseMoney, parseNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -17,10 +18,32 @@ export const ErrorAlert = ({ children }: { children: ReactNode }) => (
 
 /** Handles loading and errors in one place, children get the loaded data. */
 export function Load<T>({ from, children }: { from: Loaded<T>; children: (data: T) => ReactNode }) {
-  if (from.error) return <ErrorAlert>{from.error}</ErrorAlert>
-  if (from.data === undefined) return <p className="text-muted-foreground">Načítavam…</p>
-  return <>{children(from.data as T)}</>
+  if (from.data === undefined && !from.error) return <p className="text-muted-foreground">Načítavam…</p>
+  // A failed reload keeps the old data, otherwise an open form would disappear.
+  return (
+    <>
+      {from.error && (
+        <ErrorAlert>
+          {from.error} <button type="button" className="underline underline-offset-4" onClick={reload}>Skúsiť znova</button>
+        </ErrorAlert>
+      )}
+      {from.data !== undefined && children(from.data as T)}
+    </>
+  )
 }
+
+/** An error in one screen must not leave the whole page blank. */
+export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError = () => ({ failed: true })
+  render() {
+    if (!this.state.failed) return this.props.children
+    return <ErrorAlert>Obrazovku sa nepodarilo zobraziť. Obnov stránku.</ErrorAlert>
+  }
+}
+
+/** The limits are the same as in the backend. They catch a year typed as 26. */
+export const DateInput = (props: ComponentProps<typeof Input>) => <Input type="date" min="1990-01-01" max="2100-12-31" {...props} />
 
 export const Header = ({ title, children }: { title: string; children?: ReactNode }) => (
   <header className="flex flex-wrap items-center justify-between gap-3">
@@ -206,8 +229,9 @@ export function FormDialog({ title, submit = 'Uložiť', onClose, onSave, remove
   }
 
   return (
-    <Dialog open onOpenChange={(open) => open || onClose()}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg" showCloseButton={false} aria-describedby={undefined}>
+    <Dialog open onOpenChange={(open) => open || busy || onClose()}>
+      {/* A click outside would throw the filled form away. */}
+      <DialogContent onInteractOutside={(e) => e.preventDefault()} className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg" showCloseButton={false} aria-describedby={undefined}>
         <form
           className="grid gap-5"
           onSubmit={(e) => {
@@ -234,7 +258,7 @@ export function FormDialog({ title, submit = 'Uložiť', onClose, onSave, remove
               {remove && (
                 <Button type="button" variant="destructive" className="sm:mr-auto" onClick={() => setConfirming(true)}>Zmazať</Button>
               )}
-              <Button type="button" variant="outline" onClick={onClose}>Zrušiť</Button>
+              <Button type="button" variant="outline" disabled={busy} onClick={onClose}>Zrušiť</Button>
               <Button type="submit" disabled={busy}>{submit}</Button>
             </DialogFooter>
           )}

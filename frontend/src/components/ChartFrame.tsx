@@ -1,18 +1,20 @@
 import type { ReactNode } from 'react'
 import { HEIGHT, PAD } from '@/lib/chart'
-import { moneyRound } from '@/lib/format'
+import { axisMoney } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 export const svgClass =
   'block max-w-full touch-pan-y rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&_text]:fill-muted-foreground [&_text]:text-xs'
 
-export const Grid = ({ marks, y, width, currency }: { marks: number[]; y: (v: number) => number; width: number; currency?: string }) =>
-  marks.map((v) => (
+export const Grid = ({ marks, y, width, currency }: { marks: number[]; y: (v: number) => number; width: number; currency?: string }) => {
+  const label = axisMoney(marks, currency)
+  return marks.map((v) => (
     <g key={v}>
       <line className={v === 0 ? 'stroke-muted-foreground/60' : 'stroke-border'} x1={PAD.left} x2={width - PAD.right} y1={y(v)} y2={y(v)} />
-      <text x={PAD.left - 8} y={y(v)} dy="0.32em" textAnchor="end">{moneyRound(v, currency)}</text>
+      <text x={PAD.left - 8} y={y(v)} dy="0.32em" textAnchor="end">{label(v)}</text>
     </g>
   ))
+}
 
 export const MonthLabel = ({ x, children }: { x: number; children: ReactNode }) => (
   <text x={x} y={HEIGHT - 8} textAnchor="middle">{children}</text>

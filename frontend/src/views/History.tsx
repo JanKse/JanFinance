@@ -10,7 +10,7 @@ import { fmtMonth } from '@/lib/date'
 
 const RANGES = [['6', '6 mesiacov'], ['12', '1 rok'], ['24', '2 roky']] as const
 
-function Charts({ points, accounts }: { points: HistoryPoint[]; accounts: Account[] }) {
+function Charts({ points, accounts, selected, onSelect }: { points: HistoryPoint[]; accounts: Account[]; selected: number | null; onSelect: (id: number) => void }) {
   const invested = points.flatMap((p) => (p.investments_eur === null ? [] : [{ month: p.month, value: p.investments_eur }]))
   const months = points.map((p) => p.month)
   return (
@@ -25,7 +25,7 @@ function Charts({ points, accounts }: { points: HistoryPoint[]; accounts: Accoun
           </CardContent>
         </Card>
       )}
-      <AccountChart points={points} accounts={accounts} />
+      <AccountChart points={points} accounts={accounts} selected={selected} onSelect={onSelect} />
       {points.some((p) => p.car_eur > 0) && (
         <Card>
           <CardHeader><CardTitle>Náklady na auto po mesiacoch</CardTitle></CardHeader>
@@ -62,6 +62,7 @@ function Charts({ points, accounts }: { points: HistoryPoint[]; accounts: Accoun
 
 export function History() {
   const [months, setMonths] = useState<(typeof RANGES)[number][0]>('12')
+  const [selected, setSelected] = useState<number | null>(null)
   const accounts = useData<Account[]>('/accounts')
   const history = useData<HistoryPoint[]>(`/history?months=${months}`)
   return (
@@ -73,7 +74,7 @@ export function History() {
             <>
               <Choice label="Obdobie" options={RANGES} value={months} onChange={setMonths} />
               <Load from={history}>
-                {(points) => points.length === 0 ? <Empty>Zatiaľ nie je čo zobraziť.</Empty> : <Charts points={points} accounts={all} />}
+                {(points) => points.length === 0 ? <Empty>Zatiaľ nie je čo zobraziť.</Empty> : <Charts points={points} accounts={all} selected={selected} onSelect={setSelected} />}
               </Load>
             </>
           )

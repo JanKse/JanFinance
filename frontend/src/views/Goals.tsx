@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AccountOptions, Empty, FormDialog, FormField, Header, Load, Pair, ViewLink } from '@/components/app'
+import { AccountOptions, DateInput, Empty, FormDialog, FormField, Header, Load, Pair, ViewLink } from '@/components/app'
 import { GoalGrid, GoalProgress } from '@/components/GoalProgress'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -30,7 +30,7 @@ function GoalForm({ goal, accounts, onClose }: { goal?: Goal; accounts: Account[
         <FormField label="Cieľová suma" hint="V mene sporiaceho účtu.">
           <Input name="target" inputMode="decimal" required defaultValue={goal ? moneyInput(goal.target) : ''} />
         </FormField>
-        <FormField label="Termín (nepovinné)"><Input name="deadline" type="date" defaultValue={goal?.deadline ?? ''} /></FormField>
+        <FormField label="Termín (nepovinné)"><DateInput name="deadline" defaultValue={goal?.deadline ?? ''} /></FormField>
       </Pair>
     </FormDialog>
   )
@@ -43,7 +43,7 @@ export function Goals() {
   const taken = new Set(goals.data?.map((g) => g.account_id))
   const free = accounts.data?.filter((a) => a.kind === 'sporiaci' && !taken.has(a.id)) ?? []
   const current = editing !== null && editing !== 'new' ? editing : undefined
-  const choices = current ? accounts.data!.filter((a) => a.id === current.account_id || free.includes(a)) : free
+  const choices = current ? (accounts.data ?? []).filter((a) => a.id === current.account_id || free.includes(a)) : free
   return (
     <>
       <Header title="Ciele"><Button disabled={free.length === 0} onClick={() => setEditing('new')}>Pridať cieľ</Button></Header>

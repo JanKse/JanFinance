@@ -4,7 +4,7 @@ import { BalanceChart } from '@/components/BalanceChart'
 import { BarChart } from '@/components/BarChart'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { KIND_LABEL, useData, type Account, type HistoryPoint, type InterestMonth, type Transaction } from '@/lib/api'
+import { KIND_LABEL, useData, useTransactions, type Account, type HistoryPoint, type InterestMonth, type Transaction } from '@/lib/api'
 import { fmtDate, fmtMonth } from '@/lib/date'
 import { money, num } from '@/lib/format'
 import { AccountForm } from './Accounts'
@@ -52,7 +52,8 @@ function InterestProjection({ account }: { account: Account }) {
               </Card>
               <p className="text-muted-foreground">
                 Odhad počíta s úrokom {num(account.rate, 2)} % ročne, daňou {num(account.tax_rate, 2)} % a vkladom{' '}
-                {money(account.monthly_deposit, account.currency)} mesačne.
+                {money(months[0].deposit, account.currency)} mesačne.
+                {months[0].deposit < account.monthly_deposit && ` Na celý plánovaný vklad ${money(account.monthly_deposit, account.currency)} príjem podľa plánu nestačí.`}
                 {account.monthly_deposit > 0 && ' Vklad za tento mesiac ráta ako budúci, takže ak už prišiel, odhad je o jeden vklad vyšší.'}
               </p>
             </>
@@ -65,8 +66,7 @@ function InterestProjection({ account }: { account: Account }) {
 
 function Detail({ account, accounts }: { account: Account; accounts: Account[] }) {
   const history = useData<HistoryPoint[]>('/history?months=12')
-  const [limit, setLimit] = useState(PAGE)
-  const transactions = useData<Transaction[]>(`/transactions?limit=${limit}&account_id=${account.id}`)
+  const { transactions, hasMore, loadMore } = useTransactions(PAGE, account.id)
   const [editing, setEditing] = useState<Transaction | 'new' | null>(null)
   const [settings, setSettings] = useState(false)
   const savings = account.kind === 'sporiaci'
@@ -107,8 +107,8 @@ function Detail({ account, accounts }: { account: Account; accounts: Account[] }
             rows.length === 0 ? <Empty>Zatiaľ žiadne transakcie.</Empty> : (
               <>
                 <TransactionRows rows={rows} accounts={accounts} shown={account.id} onEdit={setEditing} />
-                {rows.length === limit && limit < 1000 && (
-                  <Button variant="outline" size="sm" onClick={() => setLimit(limit + PAGE)}>Načítať staršie</Button>
+                {hasMore && (
+                  <Button variant="outline" size="sm" onClick={loadMore}>Načítať staršie</Button>
                 )}
               </>
             )

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AccountOptions, Amount, Choice, Empty, FormDialog, FormField, Header, Load, Pair, Row, Rows, ViewLink } from '@/components/app'
+import { AccountOptions, Amount, Choice, DateInput, Empty, FormDialog, FormField, Header, Load, Pair, Row, Rows, ViewLink } from '@/components/app'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -41,7 +41,7 @@ function SubscriptionForm({ subscription: s, accounts, onClose }: { subscription
         <FormField label="Mesačná suma" hint="V mene vybraného účtu.">
           <Input name="amount" inputMode="decimal" required defaultValue={s ? moneyInput(s.amount) : ''} />
         </FormField>
-        <FormField label={income ? 'Najbližší príjem' : 'Najbližšia platba'}><Input name="next_due" type="date" required defaultValue={s?.next_due ?? today()} /></FormField>
+        <FormField label={income ? 'Najbližší príjem' : 'Najbližšia platba'}><DateInput name="next_due" required defaultValue={s?.next_due ?? today()} /></FormField>
       </Pair>
       <FormField label={income ? 'Prichádza na účet' : 'Platí sa z účtu'}>
         <NativeSelect className="w-full" name="account_id" defaultValue={s?.account_id}><AccountOptions accounts={accounts} /></NativeSelect>
