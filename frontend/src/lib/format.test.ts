@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { axisMoney, money, moneyInput, parseMoney, parseNumber } from './format'
+import { axisMoney, money, moneyInput, parseMoney, parseNumber, percentSplit, share } from './format'
 
 test('parseMoney rozumie slovenskému aj bodkovému zápisu', () => {
   expect(parseMoney('1 234,50')).toBe(123450)
@@ -36,4 +36,18 @@ test('popisky osi sa neopakujú a veľké sumy sú skrátené', () => {
   expect([0, 50, 100].map(axisMoney([0, 50, 100])).map((s) => s.replace(/\s/g, ' '))).toEqual(['0,00 €', '0,50 €', '1,00 €'])
   expect(axisMoney([0, 10000])(10000)).toMatch(/^100\s€$/)
   expect(axisMoney([0, 2_000_000_000])(2_000_000_000)).toMatch(/^20\smil\.\s€$/)
+})
+
+test('rozdelenie dá spolu vždy 100 %', () => {
+  expect(percentSplit(1000_00, 100_00)).toEqual([90.9, 9.1])
+  expect(percentSplit(1, 2)).toEqual([33.3, 66.7])
+  expect(percentSplit(0, 500)).toEqual([0, 100])
+  expect(percentSplit(500, 0)).toEqual([100, 0])
+  expect(share(90.9)).toBe('90,9\u00a0%')
+})
+
+test('pri zápornej alebo nulovej sume sa podiel neukáže', () => {
+  expect(percentSplit(100, -20)).toBeNull()
+  expect(percentSplit(-20, 100)).toBeNull()
+  expect(percentSplit(0, 0)).toBeNull()
 })

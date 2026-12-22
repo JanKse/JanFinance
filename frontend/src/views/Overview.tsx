@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Amount, Empty, Header, Load, Row, Rows, Section, Stats, ViewLink } from '@/components/app'
+import { AssetSplit } from '@/components/AssetSplit'
 import { ConfirmDialog, recordLabel, type Confirming } from '@/components/ConfirmDialog'
 import { GoalGrid, GoalProgress } from '@/components/GoalProgress'
 import { CashFlowChart, WealthChart } from '@/components/HistoryCharts'
@@ -28,16 +29,12 @@ export function Overview() {
                 <CardContent>
                   <div className="text-muted-foreground">{d.investments_eur === null ? 'Spolu na účtoch' : 'Účty a investície spolu'}</div>
                   <div className="text-4xl font-semibold tracking-tight wrap-anywhere sm:text-5xl">{money(d.total_eur)}</div>
-                  {d.investments_eur !== null && (
-                    <div className="mt-1 text-muted-foreground">
-                      Z toho <ViewLink to="investicie">investície</ViewLink> {money(d.investments_eur)}
-                    </div>
-                  )}
                   {d.rate && (
                     <div className="mt-1 text-muted-foreground">
                       Koruny sú prepočítané kurzom ECB z {fmtDate(d.rate.date)}: 1 € = {num(d.rate.czk_per_eur, 3)} Kč
                     </div>
                   )}
+                  {d.investments_eur !== null && <AssetSplit investments={d.investments_eur} total={d.total_eur} />}
                 </CardContent>
               </Card>
               <Stats
