@@ -67,7 +67,14 @@ class FlexCash(BaseModel):
     levelOfDetail: str = ""
 
 
+class FlexPeriod(BaseModel):
+    """Attributes of the statement itself."""
+
+    fromDate: FlexDate | None = None
+
+
 class FlexStatement(BaseModel):
+    from_date: Date | None = Field(description="First day of the period, with its deposits")
     values: list[FlexValue]
     positions: list[FlexPosition]
     lots: list[FlexPosition] = Field(description="Empty if the query has only the summary level")

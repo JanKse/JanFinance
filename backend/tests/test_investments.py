@@ -38,10 +38,11 @@ def failed(code: int) -> bytes:
     ).encode()
 
 
-def statement(values=VALUES, positions=POSITIONS, cash="") -> bytes:
+def statement(values=VALUES, positions=POSITIONS, cash="", period="") -> bytes:
     return (
         '<FlexQueryResponse queryName="x" type="AF"><FlexStatements count="1">'
-        f'<FlexStatement accountId="U0"><EquitySummaryInBase>{values}</EquitySummaryInBase>'
+        f'<FlexStatement accountId="U0" {period}>'
+        f"<EquitySummaryInBase>{values}</EquitySummaryInBase>"
         f"<OpenPositions>{positions}</OpenPositions>{cash}</FlexStatement></FlexStatements>"
         "</FlexQueryResponse>"
     ).encode()
@@ -261,6 +262,39 @@ def test_return_without_deposits(api, ibkr):
     # Without the section new deposits would be missing, so there is no return.
     ibkr(STARTED, statement(values))
     assert api.post("/api/investments/refresh").json()["portfolio"]["performance"] is None
+
+
+def nav(day: str, total: int) -> str:
+    return (
+        f'<EquitySummaryByReportDateInBase currency="EUR" reportDate="{day}" cash="0" '
+        f'total="{total}" />'
+    )
+
+
+def test_deposit_on_the_edge_of_the_period_is_kept(api, ibkr):
+    # The first value is from the day before the period, deposits are only from the period.
+    first = nav("20251103", 1000) + nav("20251104", 1500) + nav("20251105", 1500)
+    paid = cash(deposit("20251104", "500"))
+    ibkr(STARTED, statement(first, cash=paid, period='fromDate="20251104"'))
+    api.post("/api/investments/refresh")
+
+    later = nav("20251104", 1500) + nav("20251105", 1500) + nav("20251106", 1500)
+    ibkr(STARTED, statement(later, cash=cash(), period='fromDate="20251105"'))
+    result = api.post("/api/investments/refresh").json()["portfolio"]["performance"]
+    assert (result["deposited"], result["gain"], result["return_percent"]) == (500_00, 0, 0)
+
+
+@pytest.mark.parametrize("period", ["", 'fromDate="20251108"', 'fromDate="20251110"'])
+def test_deposit_before_the_first_value_is_stored_once(api, ibkr, period):
+    paid = cash(deposit("20251108", "500"))  # Saturday
+    first = nav("20251107", 1000) + nav("20251110", 1500) + nav("20251111", 1500)
+    ibkr(STARTED, statement(first, cash=paid, period='fromDate="20251107"'))
+    api.post("/api/investments/refresh")
+    later = nav("20251110", 1500) + nav("20251111", 1500)
+    for _ in range(2):
+        ibkr(STARTED, statement(later, cash=paid, period=period))
+        result = api.post("/api/investments/refresh").json()["portfolio"]["performance"]
+        assert (len(result["deposits"]), result["gain"]) == (1, 0)
 
 
 def test_no_deposits_in_the_period(api, ibkr):
