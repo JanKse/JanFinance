@@ -18,6 +18,9 @@ PAGES_AT_ONCE = 10
 # The bank books a card payment a few days later than it was made.
 DAYS_APART = 5
 
+# A recurring payment in a foreign currency costs a bit more or less every month.
+SIMILAR = 0.1
+
 
 def read_pdf(path: str, first_page: int) -> dict[str, Any]:
     file = Path(path.strip().strip('"')).expanduser()
@@ -104,3 +107,22 @@ def match(rows: dict[int, Movement], known: list[Movement]) -> dict[int, Movemen
                     left.remove(other)
                     break
     return pairs
+
+
+def unpaired(known: list[Movement], pairs: dict[int, Movement]) -> list[Movement]:
+    left = list(known)
+    for other in pairs.values():
+        left.remove(other)
+    return left
+
+
+def similar(row: Movement, payments: list[Movement]) -> Movement | None:
+    """The recurring payment closest in amount to the row, if it can be the same one."""
+    candidates = [
+        other
+        for other in payments
+        if other.change * row.change > 0
+        and abs((other.date - row.date).days) <= DAYS_APART
+        and abs(other.change - row.change) <= SIMILAR * abs(other.change)
+    ]
+    return min(candidates, key=lambda other: abs(other.change - row.change), default=None)

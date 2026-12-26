@@ -119,6 +119,7 @@ Import výpisu: povedz Claude cestu k PDF a účet. Claude prečíta text, uká�
 
 - Súčet pohybov musí sedieť so zostatkami na výpise, inak sa nič nezapíše.
 - Pohyb s rovnakou sumou, ktorý už je v aplikácii najviac 5 dní vedľa, sa preskočí. Preskočia sa aj opakované platby, ktoré čakajú na potvrdenie v aplikácii.
+- Opakovanú platbu s podobnou sumou (rozdiel do 10 %, napríklad platba v cudzej mene) náhľad iba označí. Či ju zapísať, rozhodneš ty.
 - Preskočený riadok sa dá zapísať, keď o to Claude požiadaš.
 - Výpis chránený heslom ani naskenovaný výpis prečítať nevie.
 

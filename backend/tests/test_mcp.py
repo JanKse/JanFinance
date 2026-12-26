@@ -188,6 +188,25 @@ def test_import_leaves_recurring_payments_to_the_app(api, import_rows, add_accou
     assert "Netflix" in result["skipped"][0]["reason"]
 
 
+def test_import_warns_about_recurring_payments_with_a_similar_amount(api, import_rows, add_account):
+    account = add_account()
+    body = {"name": "Netflix", "amount": 10_00, "next_due": "2026-02-15", "account_id": account}
+    id = api.post("/api/subscriptions", json=body).json()["id"]
+    rows = row("2026-02-17", -9.7), row("2026-02-17", -8), row("2026-02-17", 9.7)
+    # First it waits for confirmation, then it is among the transactions.
+    for _ in range(2):
+        result = import_rows(account, *rows)
+        assert [("Netflix" in item.get("warning", "")) for item in result["new"]] == [
+            True,
+            False,
+            False,
+        ]
+        api.post(f"/api/subscriptions/{id}/pay", json={"due": "2026-02-15"})
+    # A payment found with its exact amount is not offered again.
+    result = import_rows(account, row("2026-02-15", -10), row("2026-02-17", -9.7))
+    assert (numbers(result), "warning" in result["new"][0]) == ([1], False)
+
+
 def test_import_has_to_match_the_statement(api, import_rows, add_account):
     account = add_account()
     item = row("2026-02-01", -5)

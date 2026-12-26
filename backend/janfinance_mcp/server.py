@@ -319,8 +319,8 @@ async def import_vypisu(
     """Zapíše pohyby z bankového výpisu. Najprv zavolaj bez ulozit a náhľad ukáž používateľovi.
 
     Pohyby musia sedieť s rozdielom zostatkov. Preskočí tie, ktoré už v aplikácii sú (rovnaká suma
-    najviac 5 dní vedľa), aj opakované platby, ktoré v nej čakajú na potvrdenie. Riadky sú
-    číslované od 1.
+    najviac 5 dní vedľa), aj opakované platby, ktoré v nej čakajú na potvrdenie. Riadky s
+    warning zapíše, preto sa na ne pred uložením opýtaj. Riadky sú číslované od 1.
     """
     accounts = await accounts_by_id()
     account = accounts.get(ucet)
@@ -357,20 +357,36 @@ async def import_vypisu(
         raise ToolError(f"Riadky {sorted(early)} sú pred založením účtu, zapísať sa nedajú.")
 
     known = [statement.recorded_movement(row, ucet) for row in recorded]
-    for number, other in statement.match(movements, known).items():
+    paid = statement.match(movements, known)
+    for number, other in paid.items():
         skipped[number] = f"Už zapísané {other.date}: {other.label}"
-    waiting = statement.unconfirmed_payments(
-        await api.get("/api/subscriptions"), ucet, last + margin
-    )
+    subscriptions = await api.get("/api/subscriptions")
+    waiting = statement.unconfirmed_payments(subscriptions, ucet, last + margin)
     missing = {number: row for number, row in movements.items() if number not in skipped}
-    for number, other in statement.match(missing, waiting).items():
+    due = statement.match(missing, waiting)
+    for number, other in due.items():
         skipped[number] = f"Opakovaná platba {other.label} čaká na potvrdenie v aplikácii."
+
+    # A confirmed recurring payment has its name in the note.
+    names = {row["name"] for row in subscriptions}
+    recurring = [other for other in statement.unpaired(known, paid) if other.label in names]
+    recurring += statement.unpaired(waiting, due)
+    warnings = {
+        number: f"Možno je to opakovaná platba {other.label} ({abs(other.change) / 100:.2f}, "
+        f"{other.date}), ktorá v aplikácii už je alebo čaká na potvrdenie. Opýtaj sa používateľa."
+        for number, row in missing.items()
+        if number not in skipped and (other := statement.similar(row, recurring))
+    }
 
     new = {n: row for n, row in rows.items() if n not in skipped or n in forced}
     result: dict[str, Any] = {
         "saved": False,
         "account": account["name"],
-        "new": [{"row": n, **row.model_dump(mode="json")} for n, row in new.items()],
+        "new": [
+            {"row": n, **row.model_dump(mode="json")}
+            | ({"warning": warnings[n]} if n in warnings else {})
+            for n, row in new.items()
+        ],
         "skipped": [
             {"row": n, **rows[n].model_dump(mode="json"), "reason": reason}
             for n, reason in sorted(skipped.items())
