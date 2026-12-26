@@ -22,10 +22,16 @@ testpaths = ["tests"]
 
 [dependency-groups]
 dev = [
-    "httpx>=0.29.0",
+    { include-group = "mcp" },
     "pytest>=9.2.0",
     "ruff>=0.17.8",
     "ty>=1.5.0",
+]
+# The MCP server runs on the computer, not in the Docker image.
+mcp = [
+    "httpx>=0.29.0",
+    "mcp>=2.4.1",
+    "pypdf>=7.4.2",
 ]
 
 [tool.ruff]
