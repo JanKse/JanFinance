@@ -88,6 +88,43 @@ Z úrovne Lot vzniknú jednotlivé nákupy a slovenský časový test: akcie a E
 
 Názvy v IBKR sa môžu mierne líšiť. Ak vo výpise niečo chýba, aplikácia napíše, ktoré pole alebo sekcia to je.
 
+## Claude (MCP server)
+
+Claude vie cez MCP server čítať dáta z aplikácie, zapísať výdavok a importovať bankový výpis v PDF. Server je malý program, ktorý si Claude spustí sám na tomto počítači a ktorý volá API bežiacej aplikácie. Funguje v Claude Code a v Claude Desktop na tomto počítači, v mobile a na webe claude.ai nie. Nič nové sa do siete neotvára.
+
+Čo si Claude cez server prečíta, vrátane textu výpisu, sa spracuje v službe Claude, teda mimo tohto počítača.
+
+Claude Code:
+
+```powershell
+claude mcp add --scope user janfinance -- uv run --directory C:/Project/JanFinance/backend python -m janfinance_mcp
+```
+
+Claude Desktop, súbor `claude_desktop_config.json` (Settings, Developer, Edit Config). Ak `uv` nenájde, zadaj celú cestu k `uv.exe`:
+
+```json
+{
+  "mcpServers": {
+    "janfinance": {
+      "command": "uv",
+      "args": ["run", "--directory", "C:/Project/JanFinance/backend", "python", "-m", "janfinance_mcp"]
+    }
+  }
+}
+```
+
+Server sa pripája na aplikáciu v Dockeri, <http://127.0.0.1:8020>. Inú adresu, napríklad vývojový backend, nastaví premenná `JANFINANCE_URL`.
+
+Import výpisu: povedz Claude cestu k PDF a účet. Claude prečíta text, ukáže náhľad a zapíše ho až po tvojom súhlase.
+
+- Súčet pohybov musí sedieť so zostatkami na výpise, inak sa nič nezapíše.
+- Pohyb s rovnakou sumou, ktorý už je v aplikácii najviac 5 dní vedľa, sa preskočí. Preskočia sa aj opakované platby, ktoré čakajú na potvrdenie v aplikácii.
+- Opakovanú platbu s podobnou sumou (rozdiel do 10 %, napríklad platba v cudzej mene) náhľad iba označí. Či ju zapísať, rozhodneš ty.
+- Preskočený riadok sa dá zapísať, keď o to Claude požiadaš.
+- Výpis chránený heslom ani naskenovaný výpis prečítať nevie.
+
+Výpisy neukladaj do priečinka projektu, repozitár je verejný.
+
 ## Logy
 
 Backend píše logy do terminálu, v ktorom beží. V Dockeri ich ukáže:
@@ -108,6 +145,7 @@ Podrobnosť nastaví premenná `JANFINANCE_LOG_LEVEL`, predvolene `INFO`. S hodn
 - `app/repositories`: dopyty do databázy
 - `app/models`: tabuľky v SQLAlchemy
 - `alembic`: migrácie databázy
+- `janfinance_mcp`: MCP server pre Claude, nie je súčasťou obrazu pre Docker
 
 Migrácie sa pri štarte backendu spustia samy. Predtým sa databáza skopíruje vedľa seba do súboru `janfinance-pred-migraciou-<verzia>.db`. Keď migrácia zlyhá, databáza ostane nezmenená. Po zmene tabuliek vytvor novú v priečinku `backend`:
 
